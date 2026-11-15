@@ -3,17 +3,17 @@
 **Last updated:** 2026-11-15  
 **Repository:** https://github.com/samsonnjaji/neuromorphic-robot-console  
 **Active branch:** `main`  
-**Last verified implementation commit:** `65fbb6194a9dc03e8bebc09172aabee4dafab142`  
-**Implementation CI:** [Run 20 — success](https://github.com/samsonnjaji/neuromorphic-robot-console/actions/runs/43696350093)  
-**Last documentation commit before this handoff refresh:** `a4f2b30aceac95871d601f901c5034eb3874df2c`, [Run 21 — success](https://github.com/samsonnjaji/neuromorphic-robot-console/actions/runs/43696578541).
+**HEAD commit:** `954500f7ad1b5a1a028b78b6dae37367c3b4c983`
+**Last verified implementation commit:** `65fbb6194a9dc03e8bebc09172aabee4dafab142`
+**Implementation CI:** [Run 20 — success](https://github.com/samsonnjaji/neuromorphic-robot-console/actions/runs/43696350093)
+**Latest documentation commit on main:** `954500f7ad1b5a1a028b78b6dae37367c3b4c983`
+**Local Cursor smoke test:** **PASSED** on Windows host + Ubuntu WSL Docker (2026-11-15).
 
-## 1. Instruction for the next ChatGPT session
+## 1. Instruction for the next session
 
-Continue work in the existing GitHub repository. Do not restart the architecture exercise and do not ask the user to repeat prior decisions. First read this file, then inspect the current `main` branch and the latest GitHub Actions run. The remote repository is the source of truth. The handoff itself may be updated by later documentation commits; always verify the current branch head and latest run before acting.
+Continue in this repository. Do not restart architecture design. Read this file, then `docs/PLATFORM_ROADMAP.md` and `deploy/local/README.md`.
 
-The user wants to be told explicitly when to pull the code onto their Windows PC and open it in Cursor for application testing. **The local testing gate is met:** the latest implementation CI is green, the Gradle wrapper is included and verified, Docker Compose configuration passes validation, and local PowerShell instructions are committed. The next action is to tell the user to pull and run the desktop API-relay and Android build smoke tests.
-
-Keep this handoff file current after each substantial milestone. Record commit SHAs, CI run links, implemented work, known issues and the next exact task. Do not claim tests passed without checking the run.
+Local smoke testing of PostgreSQL, Platform API, desktop API relay and Android `assembleDebug` is complete. The next engineering milestone is **experiment/recording infrastructure with S3-compatible object storage and upload coordination**, then authentication/device identity. Do not enable remote actuation.
 
 ## 2. Product direction and agreed architecture
 
@@ -77,16 +77,45 @@ No remote robot actuation in the initial release. Any later control plane needs 
 - Local commands use `.\gradlew.bat` in PowerShell.
 
 ### CI
-- Run 14, commit `511c9b3`, passed schema validation, core tests, desktop compile, API tests and Android build.
-- Run 15, commit `c202f4b`, passed PostgreSQL persistence, core/desktop/API tests and Android build.
-- Run 16, commit `a3c8aa9`, passed the full workflow.
-- Run 17, commit `1cc677c`, passed the full workflow including desktop API relay compilation.
-- Run 18, commit `5037fd0`, passed the full workflow including Docker Compose config validation.
-- Run 19, commit `d198efb`, passed the full workflow including Gradle wrapper checksum and Compose validation.
-- Run 20, commit `65fbb61`, passed the full workflow using the checked-in Gradle wrapper: wrapper checksum, JSON Schema/OpenAPI validation, Docker Compose configuration, core tests, desktop compile, API tests, PostgreSQL persistence integration and Android debug build.
+- Run 20, commit `65fbb61`, passed the full workflow using the checked-in Gradle wrapper.
 - Run 21, documentation commit `a4f2b30`, passed the same full workflow.
+- HEAD documentation commit `954500f` records the local-test handoff instruction.
 
-## 4. Current limitations — do not misrepresent
+## 4. Local verification results (2026-11-15)
+
+Environment:
+- Windows 11 host, JDK Temurin 17.0.21, Gradle wrapper 9.7.0.
+- Android SDK present at `%LOCALAPPDATA%\Android\Sdk` (platforms 34–37).
+- Docker engine runs in **Ubuntu 24.04 WSL2** (`docker` 29.0.2, Compose v2.40.3). Windows `PATH` does not expose `docker.exe`; use `wsl` for Compose.
+- Native Ubuntu PostgreSQL 18 already binds `127.0.0.1:5432`, so NRC Postgres was started on **`127.0.0.1:5435`** (temporary compose override; repo `compose.yaml` unchanged).
+- Existing non-NRC containers were left running. No `docker compose down -v`.
+
+Build/tests:
+- `:nrc-core:jvmTest` — PASS
+- `:composeApp:jvmTest` — NO-SOURCE (task exists)
+- `:composeApp:compileKotlinJvm` — PASS
+- `:platform-api:test` — PASS
+- `:androidApp:assembleDebug` — PASS
+
+Backend:
+- `GET /api/v1/health` → `status=ok`, `service=nrc-platform-api`, `apiVersion=v1`
+- Experiment create/list/get succeeded.
+- Persistence verified across API restart for experiment `4ff639a0-6dce-4640-b7a3-53e57d05711c` (row present in `nrc_experiments`).
+
+Desktop API relay:
+- Launched with `NRC_API_BASE_URL=http://127.0.0.1:8080`, `NRC_ROBOT_ID=nrc-desktop-relay`.
+- UI status: `API RELAY · SYNTHETIC ONLINE`, read-only workspace label.
+- Live event camera, LiDAR, perception/detections, SNN layer activity and IMU panels observed.
+- Independent WebSocket subscriber received sequenced frames with events, lidar, imu and `snnLayers` from robot `nrc-desktop-relay` (synthetic).
+
+### Services left running after verification
+- `nrc-postgres` (WSL Docker): healthy, `127.0.0.1:5435->5432/tcp`
+- Platform API (`:platform-api:run`): listening on `127.0.0.1:8080`
+- Desktop Compose client (`:composeApp:run`): window title `NRC - Neuromorphic Robotics Console`
+
+These are local development processes only. Stop them when finished; do not expose them beyond loopback.
+
+## 5. Current limitations — do not misrepresent
 
 - No authentication or device credential flow.
 - API is a local MVP and binds to `127.0.0.1` by default.
@@ -98,29 +127,27 @@ No remote robot actuation in the initial release. Any later control plane needs 
 - No web client, ROS 2 gateway or Python inference runtime yet.
 - Robustness Lab profiles are deterministic synthetic perturbations, not calibrated weather physics or measured model accuracy.
 - NRC is not a safety-rated robot controller.
+- On this workstation, default Compose port 5432 conflicts with native Postgres; use host port 5435 and `jdbc:postgresql://127.0.0.1:5435/nrc`.
 
-## 5. Immediate next tasks
+## 6. Immediate next tasks
 
-1. Tell the user the build is green and ask them to pull the latest `main` branch into Cursor.
-2. Have them start local PostgreSQL and the API using `deploy/local/README.md`.
-3. Have them launch desktop with `NRC_API_BASE_URL=http://127.0.0.1:8080` and confirm `API RELAY · SYNTHETIC ONLINE`, live event/LiDAR/IMU/SNN panels and no API errors.
-4. Have them run `.\gradlew.bat :androidApp:assembleDebug`; Android remains simulator-only for now.
-5. Ask for the first failing terminal output or screenshot if anything does not work. Fix local issues before starting the next major feature.
-6. After local feedback, proceed with S3-compatible object storage and recording upload, then authentication/device identity.
-7. Keep Android API integration, ROS 2 gateway, Python inference runtime and web client in later milestones.
+1. Implement recording metadata + S3-compatible object storage upload coordination (local MinIO in Compose is acceptable).
+2. Persist experiment/recording linkage and bounded mission-export artifacts without stuffing raw streams into PostgreSQL.
+3. Add authentication and per-device credentials before any non-localhost exposure.
+4. After storage/auth: Android API client, then ROS 2/MCAP edge gateway, then Python inference worker and conventional-vs-SNN benchmark path.
+5. Keep synthetic vs measured labelling strict in UI and reports.
 
-## 6. Local testing instructions
+## 7. Local testing instructions
 
-From the repository root in PowerShell:
+Follow `deploy/local/README.md` for the universal defaults (`127.0.0.1:5432`).
 
-**Start PostgreSQL**
+On this Windows workstation:
+- Run Docker Compose through Ubuntu WSL when `docker` is missing from the Windows `PATH`.
+- Native PostgreSQL 18 already owns `127.0.0.1:5432`, so use a temporary Compose mapping to `127.0.0.1:5435` and set `NRC_DATABASE_URL=jdbc:postgresql://127.0.0.1:5435/nrc`.
+- Keep credentials aligned with `.env.example` / the documented local-only password; never commit a real secret.
+
 ```powershell
-docker compose -f deploy/local/compose.yaml up -d postgres
-```
-
-**Run API in terminal 1**
-```powershell
-$env:NRC_DATABASE_URL = "jdbc:postgresql://localhost:5432/nrc"
+$env:NRC_DATABASE_URL = "jdbc:postgresql://127.0.0.1:5435/nrc"
 $env:NRC_DATABASE_USER = "nrc"
 $env:NRC_DATABASE_PASSWORD = "nrc_local_dev_only"
 $env:NRC_API_HOST = "127.0.0.1"
@@ -128,23 +155,20 @@ $env:NRC_API_PORT = "8080"
 .\gradlew.bat :platform-api:run
 ```
 
-**Run desktop API relay in terminal 2**
 ```powershell
 $env:NRC_API_BASE_URL = "http://127.0.0.1:8080"
 $env:NRC_ROBOT_ID = "nrc-desktop-relay"
 .\gradlew.bat :composeApp:run
 ```
 
-Expected dashboard status: `API RELAY · SYNTHETIC ONLINE`. This is a synthetic relay demonstration, not a physical robot connection.
+Expected dashboard status: `API RELAY · SYNTHETIC ONLINE`.
 
-**Build Android**
 ```powershell
+$env:ANDROID_HOME = "$env:LOCALAPPDATA\Android\Sdk"
 .\gradlew.bat :androidApp:assembleDebug
 ```
 
-If a custom `NRC_DB_PASSWORD` is set in the local `.env`, use the same password in `NRC_DATABASE_PASSWORD`.
-
-## 7. Key files
+## 8. Key files
 
 - `docs/PLATFORM_ARCHITECTURE.md` — target and current architecture.
 - `docs/PLATFORM_ROADMAP.md` — milestones and completion state.
@@ -158,7 +182,7 @@ If a custom `NRC_DB_PASSWORD` is set in the local `.env`, use the same password 
 - `deploy/local/README.md` — local PostgreSQL/API/desktop run instructions.
 - `gradle/wrapper/` — pinned Gradle wrapper and checksums.
 
-## 8. Working rules
+## 9. Working rules
 
 - Inspect current source before editing; do not guess repository contents.
 - Prefer small, reviewable commits with one responsibility each.
@@ -169,3 +193,4 @@ If a custom `NRC_DB_PASSWORD` is set in the local `.env`, use the same password 
 - Keep synthetic, estimated and measured data clearly distinguished.
 - Do not enable remote actuation.
 - Update this handoff and roadmap before finishing a substantial work session.
+- Do not commit or push without explicit user approval.

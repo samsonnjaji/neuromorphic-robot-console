@@ -15,18 +15,43 @@ The local-only default password is `nrc_local_dev_only`. For a custom local pass
 
 Do not reuse a development password outside a local workstation.
 
+### Docker on Windows via WSL
+
+If `docker` is not on the Windows `PATH` but Docker Engine runs inside Ubuntu WSL, run the same Compose commands from WSL (or prefix with `wsl -e bash -lc "..."`). Keep the published port on loopback only.
+
+### Host port already in use
+
+`deploy/local/compose.yaml` publishes PostgreSQL on `127.0.0.1:5432` by default. That remains the universal default for machines where `5432` is free.
+
+If another local PostgreSQL already owns host port `5432`, do **not** edit the committed Compose file. Start NRC Postgres from a temporary Compose file under `%TEMP%` or `/tmp` that keeps the same image, credentials, volume and healthcheck, but publishes a free loopback port instead. Example host mapping:
+
+```yaml
+ports:
+  - "127.0.0.1:5435:5432"
+```
+
+Then point the API at that remapped port:
+
+```powershell
+$env:NRC_DATABASE_URL = "jdbc:postgresql://127.0.0.1:5435/nrc"
+```
+
+Do not treat `5435` as the project default; it is only an example of a free local override.
+
 ## 2. Run the API from PowerShell
 
 Open a second terminal at the repository root:
 
 ```powershell
-$env:NRC_DATABASE_URL = "jdbc:postgresql://localhost:5432/nrc"
+$env:NRC_DATABASE_URL = "jdbc:postgresql://127.0.0.1:5432/nrc"
 $env:NRC_DATABASE_USER = "nrc"
 $env:NRC_DATABASE_PASSWORD = "nrc_local_dev_only"
 $env:NRC_API_HOST = "127.0.0.1"
 $env:NRC_API_PORT = "8080"
 .\gradlew.bat :platform-api:run
 ```
+
+If PostgreSQL was remapped (for example to `5435`), set `NRC_DATABASE_URL` to that host port instead of `5432`.
 
 If you set a custom `NRC_DB_PASSWORD` in `.env`, replace the API password above with that same value.
 

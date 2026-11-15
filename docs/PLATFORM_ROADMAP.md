@@ -43,16 +43,18 @@ This roadmap sequences platform work so that every phase produces a usable, test
 - [x] Add a desktop API-relay source that sends synthetic telemetry through REST and receives it over WebSocket.
 - [x] Add the Gradle 9.7.0 wrapper and verify its JAR checksum.
 - [x] Add PowerShell startup instructions and validate Docker Compose configuration in CI.
-- [ ] Complete desktop API-relay and Android build smoke tests on the user's Windows PC in Cursor.
+- [x] Complete desktop API-relay and Android build smoke tests on the user's Windows PC in Cursor.
 - [ ] Add object storage and recording upload coordination.
 - [ ] Add authentication and device credentials.
 - [ ] Verify Android API integration after desktop behavior is validated.
 
 **Code verification:** implementation commit `65fbb6194a9dc03e8bebc09172aabee4dafab142`, [GitHub Actions Run 20](https://github.com/samsonnjaji/neuromorphic-robot-console/actions/runs/43696350093), passed. This includes wrapper checksum, OpenAPI/schema validation, Compose configuration, core/desktop/API tests, PostgreSQL persistence integration and Android debug build.
 
-**Latest repository verification:** documentation/handoff commit `a4f2b30aceac95871d601f901c5034eb3874df2c`, [GitHub Actions Run 21](https://github.com/samsonnjaji/neuromorphic-robot-console/actions/runs/43696578541), also passed.
+**Latest repository verification:** documentation/handoff commit `a4f2b30aceac95871d601f901c5034eb3874df2c`, [GitHub Actions Run 21](https://github.com/samsonnjaji/neuromorphic-robot-console/actions/runs/43696578541), also passed. Local HEAD at verification: `954500f`.
 
-**Current gate:** ready for the first local Cursor smoke test. The user has not yet pulled the repository.
+**Local Cursor verification (2026-11-15):** PASSED. Windows JDK 17 + Gradle wrapper tests/Android assembleDebug green. PostgreSQL via Ubuntu WSL Docker on host port `5435` (native Postgres holds `5432`). API health/experiments persistence across restart confirmed. Desktop `API RELAY · SYNTHETIC ONLINE` with live event/LiDAR/IMU/SNN panels and WebSocket fan-out confirmed.
+
+**Current gate:** Phase 2 local exit criteria met. Next implementation milestone is object storage + recording upload coordination, then authentication/device credentials.
 
 **Exit criteria:** desktop client is confirmed locally to connect to the API, receive synthetic telemetry through WebSocket and read persisted experiment records.
 
