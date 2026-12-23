@@ -107,6 +107,8 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
 
       - name: Run core, desktop and platform API tests
+        env:
+          NRC_TEST_NEARBY_COMMAND: python -m nrc_edge_gateway nearby
         run: ./gradlew :nrc-core:jvmTest :composeApp:jvmTest :composeApp:compileKotlinJvm :platform-api:test
 
       - name: Build web client and server distribution

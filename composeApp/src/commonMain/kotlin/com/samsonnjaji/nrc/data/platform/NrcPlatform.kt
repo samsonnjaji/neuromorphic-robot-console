@@ -18,6 +18,9 @@ interface NrcPlatform {
     /** The page origin when running in a browser. */
     val servedFrom: String? get() = null
 
+    /** Looks for robots that share themselves on this network. Null where the platform cannot search, as in a browser. */
+    val searchNearby: (suspend () -> List<NearbyRobot>)? get() = null
+
     /** The app theme can differ from the device theme, so system icons drawn over the app must follow it. */
     fun onThemeShown(dark: Boolean) = Unit
 

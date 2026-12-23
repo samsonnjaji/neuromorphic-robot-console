@@ -18,6 +18,8 @@ docker run -d --name nrc-edge --restart unless-stopped --network host --ipc host
   --odom-topic /odom --scan-topic /scan --battery-topic /battery_state
 ```
 
+To watch the robot from apps on the same Wi-Fi without a server, replace the `--api-url` line with `--nearby --robot-id rover-01` and leave out the token. The program shows a code to type in the app; `docker logs nrc-edge` shows it again. See [Connect a robot](../../docs/CONNECT_A_ROBOT.md).
+
 Name only the topics the robot has. Each option expects one message type:
 
 | Option | Message type | Shows |

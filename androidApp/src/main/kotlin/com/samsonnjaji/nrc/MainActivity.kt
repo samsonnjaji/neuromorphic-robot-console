@@ -26,6 +26,7 @@ class MainActivity : ComponentActivity(), NrcPlatform {
 
     override val store by lazy { FileDocumentStore(filesDir.resolve("nrc").path) }
     override val initialSettings = AppSettings()
+    override val searchNearby = ::searchLan
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

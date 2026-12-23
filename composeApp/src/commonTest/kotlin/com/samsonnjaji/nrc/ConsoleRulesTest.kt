@@ -26,11 +26,11 @@ class ConsoleRulesTest {
     }
 
     @Test
-    fun plainHttpIsLimitedToThisDevice() {
+    fun plainHttpIsLimitedToThisDeviceAndNetwork() {
         fun check(url: String, servedFrom: String? = null) =
             AppSettings(serverUrl = url).problem(servedFrom)
-        listOf("http://127.0.0.1:8080", "http://localhost:8080/", "https://nrc.example.org").forEach { assertNull(check(it), it) }
-        listOf("http://nrc.example.org", "http://localhost.evil.org", "nrc.example.org", "https://a b", "https://user@host", "")
+        listOf("http://127.0.0.1:8080", "http://localhost:8080/", "https://nrc.example.org", "http://192.168.1.7:8791", "http://10.0.0.4", "http://172.20.3.4:80").forEach { assertNull(check(it), it) }
+        listOf("http://nrc.example.org", "http://localhost.evil.org", "http://192.168.1.7.evil.org", "http://172.32.0.1", "http://8.8.8.8", "nrc.example.org", "https://a b", "https://user@host", "")
             .forEach { assertNotNull(check(it), it) }
         assertNull(check("http://lab.local:8080", servedFrom = "http://lab.local:8080"))
         val local = AppSettings(serverUrl = "http://localhost:8080")

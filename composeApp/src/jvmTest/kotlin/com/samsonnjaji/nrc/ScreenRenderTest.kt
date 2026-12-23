@@ -5,9 +5,11 @@ import androidx.compose.ui.unit.Density
 import com.samsonnjaji.nrc.api.model.RobotStatusRecord
 import com.samsonnjaji.nrc.app.ConsoleState
 import com.samsonnjaji.nrc.app.LinkStatus
+import com.samsonnjaji.nrc.app.NearbyState
 import com.samsonnjaji.nrc.app.NrcConsole
 import com.samsonnjaji.nrc.app.RobotsState
 import com.samsonnjaji.nrc.data.platform.AppSettings
+import com.samsonnjaji.nrc.data.platform.NearbyRobot
 import com.samsonnjaji.nrc.data.platform.ThemeChoice
 import com.samsonnjaji.nrc.domain.model.RobotTelemetry
 import com.samsonnjaji.nrc.domain.robustness.EnvironmentScenario
@@ -59,7 +61,13 @@ class ScreenRenderTest {
             link = LinkStatus.NO_ROBOT, settings = CONNECTED_SETTINGS.copy(robotId = ""),
             robots = RobotsState(items = listOf(RobotStatusRecord("rover-01", 1, 1_798_000_000_000, 82), RobotStatusRecord("rover-02", 1, 1_798_000_000_000)))
         )
-        val states = mapOf("" to frozen, "sparse-" to sparse, "new-" to fresh, "choose-" to choosing)
+        val nearby = listOf(NearbyRobot("rover-01", "raspberrypi", "http://192.168.1.7:8791"), NearbyRobot("arm-02", "lab-pc", "http://192.168.1.9:8791"))
+        val states = mapOf(
+            "" to frozen, "sparse-" to sparse, "new-" to fresh, "choose-" to choosing,
+            "nobody-" to fresh.copy(nearby = NearbyState(items = emptyList())),
+            "pair-" to fresh.copy(nearby = NearbyState(items = nearby.take(1), error = "That is not the code of rover-01. Check it on the robot.")),
+            "several-" to fresh.copy(nearby = NearbyState(items = nearby))
+        )
 
         for ((sizeName, size) in sizes) for (theme in listOf(ThemeChoice.DARK, ThemeChoice.LIGHT)) for (screen in Screen.entries) for ((stateName, state) in states) {
             if (stateName.isNotEmpty() && (screen != Screen.LIVE && screen != Screen.CONDITIONS)) continue

@@ -254,6 +254,17 @@ class TelemetrySnapshot:
             return None
 
 
+def envelope_for(robot_id: str, payload: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "schemaVersion": 1,
+        "messageType": "telemetry.snapshot",
+        "robotId": robot_id,
+        "sequence": payload["sequence"],
+        "timestampUnixMs": payload["timestampMs"],
+        "payload": payload,
+    }
+
+
 class TelemetryPublisher:
     """Posts snapshots over one reused connection and reconnects after a failure."""
 
@@ -271,18 +282,7 @@ class TelemetryPublisher:
         self._connection: http.client.HTTPConnection | None = None
 
     def publish(self, payload: dict[str, Any]) -> None:
-        body = json.dumps(
-            {
-                "schemaVersion": 1,
-                "messageType": "telemetry.snapshot",
-                "robotId": self._robot_id,
-                "sequence": payload["sequence"],
-                "timestampUnixMs": payload["timestampMs"],
-                "payload": payload,
-            },
-            separators=(",", ":"),
-            allow_nan=False,
-        ).encode()
+        body = json.dumps(envelope_for(self._robot_id, payload), separators=(",", ":"), allow_nan=False).encode()
         try:
             if self._connection is None:
                 self._connection = self._connect()
@@ -341,8 +341,8 @@ def _load_message_types(sources: Iterable[str]) -> dict[str, Any]:
     return types
 
 
-def run_live(options: Ros2LiveOptions, publisher: TelemetryPublisher) -> None:
-    """Streams until interrupted. Raises PermissionError when the server refuses the token."""
+def run_live(options: Ros2LiveOptions, publisher: Any) -> None:
+    """Streams to a TelemetryPublisher or NearbyServer until interrupted. Raises PermissionError when the server refuses the token."""
     validate_live_options(options)
     types = _load_message_types(options.topics)
     import rclpy
