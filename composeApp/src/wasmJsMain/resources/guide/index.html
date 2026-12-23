@@ -37,14 +37,14 @@ p, ul, ol { max-width: 68ch; }
 .way span { color: var(--quiet); margin-top: 8px; }
 svg .body { fill: none; stroke: var(--ink); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
 svg .a { fill: var(--on); } svg .b { fill: var(--off); }
-svg text { fill: var(--quiet); font: 400 14px "Ubuntu Sans", system-ui, sans-serif; text-anchor: middle; }
+svg text { fill: var(--quiet); font: 400 17px "Ubuntu Sans", system-ui, sans-serif; text-anchor: middle; }
 section { margin-top: 104px; }
 ol.steps { list-style: none; counter-reset: step; padding: 0; margin: 8px 0 0; max-width: none; }
 ol.steps > li { counter-increment: step; position: relative; padding: 28px 0 0 60px; }
 ol.steps > li::before { content: counter(step); position: absolute; left: 0; top: 22px; font-weight: 300; font-size: 2.25rem; line-height: 1.2; color: var(--on); }
 ol.steps h4 { margin: 0; font-weight: 600; font-size: 1.125rem; }
 ol.steps p { margin: 6px 0 0; }
-.code { position: relative; margin: 14px 0 0; }
+.code { margin: 14px 0 20px; }
 pre { margin: 0; padding: 18px 20px 20px; overflow-x: auto; background: var(--well); border-radius: 14px; font: 400 .9rem/1.6 ui-monospace, "Cascadia Mono", Consolas, monospace; tab-size: 4; }
 .code button { display: block; margin: 0 0 8px auto; }
 code { font: .92em ui-monospace, "Cascadia Mono", Consolas, monospace; }
@@ -55,7 +55,7 @@ button, .button { font: 600 1rem/1.2 "Ubuntu Sans", system-ui, sans-serif; min-h
 table { border-collapse: collapse; margin-top: 14px; width: 100%; max-width: 760px; }
 .scroll { overflow-x: auto; }
 th, td { text-align: left; vertical-align: top; padding: 12px 16px 12px 0; border-bottom: 1px solid var(--line); }
-th { font-weight: 600; }
+th { font-weight: 600; } td:first-child { white-space: nowrap; }
 .care { border-left: 3px solid var(--on); padding-left: 18px; margin-top: 28px; }
 dt { font-weight: 600; margin-top: 24px; } dd { margin: 4px 0 0; max-width: 68ch; }
 footer { margin-top: 104px; padding-top: 28px; border-top: 1px solid var(--line); color: var(--quiet); }
@@ -68,7 +68,7 @@ footer { margin-top: 104px; padding-top: 28px; border-top: 1px solid var(--line)
 <header>
   <a class="brand" href="/"><img src="/nrc.png" alt="">NRC</a>
   <a href="https://github.com/samsonnjaji/neuromorphic-robot-console/releases/latest">Get the app</a>
-  <a href="/">Open the web app</a>
+  <a href="/">Web app</a>
 </header>
 
 <main>
@@ -78,7 +78,7 @@ footer { margin-top: 104px; padding-top: 28px; border-top: 1px solid var(--line)
 <nav class="ways" aria-label="Ways to connect">
   <a class="way" href="#wifi">
     <svg viewBox="0 0 400 130" role="img" aria-label="The robot sends straight to the phone">
-      <g class="body"><rect x="24" y="36" width="56" height="40" rx="12"/><path d="M52 36V24M38 92h28"/><circle cx="34" cy="92" r="9"/><circle cx="70" cy="92" r="9"/><rect x="326" y="22" width="44" height="80" rx="9"/><path d="M342 92h12"/></g>
+      <g class="body"><rect x="24" y="36" width="56" height="40" rx="12"/><path d="M52 36V24M43 92h18"/><circle cx="34" cy="92" r="9"/><circle cx="70" cy="92" r="9"/><rect x="326" y="22" width="44" height="80" rx="9"/><path d="M342 92h12"/></g>
       <circle class="b" cx="42" cy="56" r="4"/><circle class="a" cx="62" cy="56" r="4"/>
       <g class="b"><circle cx="112" cy="60" r="4"/><circle cx="152" cy="56" r="4"/><circle cx="192" cy="62" r="4"/><circle cx="232" cy="56" r="4"/><circle cx="272" cy="62" r="4"/></g>
       <g class="a"><circle cx="132" cy="64" r="4"/><circle cx="172" cy="60" r="4"/><circle cx="212" cy="56" r="4"/><circle cx="252" cy="62" r="4"/><circle cx="292" cy="58" r="4"/></g>
@@ -89,7 +89,7 @@ footer { margin-top: 104px; padding-top: 28px; border-top: 1px solid var(--line)
   </a>
   <a class="way" href="#server">
     <svg viewBox="0 0 400 130" role="img" aria-label="The robot sends to a server, and the phone reads from the server">
-      <g class="body"><rect x="24" y="36" width="56" height="40" rx="12"/><path d="M52 36V24M38 92h28"/><circle cx="34" cy="92" r="9"/><circle cx="70" cy="92" r="9"/><rect x="326" y="22" width="44" height="80" rx="9"/><path d="M342 92h12"/><rect x="170" y="26" width="60" height="32" rx="8"/><rect x="170" y="66" width="60" height="32" rx="8"/></g>
+      <g class="body"><rect x="24" y="36" width="56" height="40" rx="12"/><path d="M52 36V24M43 92h18"/><circle cx="34" cy="92" r="9"/><circle cx="70" cy="92" r="9"/><rect x="326" y="22" width="44" height="80" rx="9"/><path d="M342 92h12"/><rect x="170" y="26" width="60" height="32" rx="8"/><rect x="170" y="66" width="60" height="32" rx="8"/></g>
       <circle class="b" cx="42" cy="56" r="4"/><circle class="a" cx="62" cy="56" r="4"/><circle class="a" cx="184" cy="42" r="4"/><circle class="b" cx="184" cy="82" r="4"/>
       <g class="b"><circle cx="106" cy="60" r="4"/><circle cx="142" cy="62" r="4"/><circle cx="256" cy="60" r="4"/><circle cx="292" cy="62" r="4"/></g>
       <g class="a"><circle cx="124" cy="56" r="4"/><circle cx="274" cy="56" r="4"/></g>
@@ -142,7 +142,7 @@ footer { margin-top: 104px; padding-top: 28px; border-top: 1px solid var(--line)
   <li><h4>Create the database</h4>
     <p>Create a free project at <a href="https://supabase.com">Supabase</a>, in the region nearest to you, and keep its database password. Turn off the project's <strong>Data API</strong>, which NRC does not use. Then choose <strong>Connect</strong> and note the host and the user of the <strong>Session pooler</strong>.</p></li>
   <li><h4>Make an access token</h4>
-    <p>This prints a random one. Keep it like a password.</p>
+    <p>On Linux or macOS, this prints a random one. On Windows, let a password manager make one with 32 or more letters and digits. Keep it like a password.</p>
     <div class="code"><pre>openssl rand -hex 32</pre></div></li>
   <li><h4>Start the server</h4>
     <p>Render runs it for free. The button opens Render with NRC's settings filled in and asks for four values:</p>
@@ -185,7 +185,8 @@ while True:
             "sequence": reading["sequence"], "timestampUnixMs": reading["timestampMs"], "payload": reading}
     urllib.request.urlopen(urllib.request.Request(
         f"{ADDRESS}/api/v1/robots/{ROBOT}/telemetry", json.dumps(body).encode(),
-        {"Authorization": f"Bearer {PASSWORD}", "Content-Type": "application/json"}))
+        {"Authorization": f"Bearer {PASSWORD}", "Content-Type": "application/json",
+         "User-Agent": "my-robot"}))  # Cloudflare blocks Python's own name
     time.sleep(0.1)</pre></div>
 </section>
 

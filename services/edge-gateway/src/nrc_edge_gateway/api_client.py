@@ -36,6 +36,8 @@ class NrcApiClient:
             headers={
                 "Accept": "application/json",
                 "Content-Type": "application/json",
+                # Cloudflare refuses the default name of urllib.
+                "User-Agent": "nrc-edge",
                 **self._auth_headers,
             },
             method="POST",

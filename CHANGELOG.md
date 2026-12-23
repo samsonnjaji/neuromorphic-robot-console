@@ -6,6 +6,10 @@
 
 - The guide for connecting a robot is now a [web page](https://nrc.sionaglobal.com/guide/), and it also covers connecting through a server. **How to connect** opens it from the apps.
 
+### Fixed
+
+- `nrc-edge` could not upload recordings to a server behind Cloudflare, which refuses the default name of Python's web client.
+
 ## 1.2.0
 
 ### Added
