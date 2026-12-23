@@ -113,4 +113,4 @@ jobs:
         run: ./gradlew :platform-api:installDist
 
       - name: Build Android application
-        run: ./gradlew :androidApp:assembleDebug
+        run: ./gradlew :androidApp:assembleDebug :androidApp:lintVitalRelease
