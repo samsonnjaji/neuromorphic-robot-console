@@ -1,6 +1,6 @@
 # Releasing NRC
 
-1. Set the version in `build.gradle.kts`, `APP_VERSION` in `SettingsScreen.kt` and `versionCode` in `androidApp/build.gradle.kts`. The Android version code must go up with every release.
+1. Set the version in `build.gradle.kts`, `APP_VERSION` in `SettingsScreen.kt` and `versionCode` in `androidApp/build.gradle.kts`. The Android version code must go up with every release. Set the version in the install command of `composeApp/src/wasmJsMain/resources/guide/index.html` too.
 2. Update `CHANGELOG.md` and merge to `main` with green CI.
 3. Push a tag such as `v1.0.0`. The Release workflow builds everything and creates a **draft** release.
 4. Install and open each file from the draft, then publish it.

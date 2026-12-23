@@ -16,7 +16,7 @@ It streams a robot's sensors and perception results live, records missions, and 
 
 **A robot anywhere.** The robot sends to [your own NRC server](deploy/render/README.md), and you open the server's address in a browser or enter it in the app.
 
-[Connect a robot](docs/CONNECT_A_ROBOT.md) has the commands to copy for both.
+The [connection guide](https://nrc.sionaglobal.com/guide/) has the steps and commands for both.
 
 To build the apps yourself you need JDK 17:
 
@@ -62,7 +62,7 @@ Android, desktop and web share one Kotlin codebase, including the interface.
 - [Condition comparison](docs/CONDITIONS.md)
 - [Telemetry protocol](docs/TELEMETRY_PROTOCOL.md)
 - [Safety model](docs/SAFETY_MODEL.md)
-- [Connect a robot](docs/CONNECT_A_ROBOT.md)
+- [Connect a robot](https://nrc.sionaglobal.com/guide/)
 - [Edge Gateway](docs/EDGE_GATEWAY.md)
 - [Run an NRC server](deploy/server/README.md)
 - [Releasing](docs/RELEASING.md)

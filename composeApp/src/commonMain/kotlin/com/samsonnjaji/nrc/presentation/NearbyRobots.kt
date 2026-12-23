@@ -27,7 +27,13 @@ import com.samsonnjaji.nrc.app.NrcConsole
 import com.samsonnjaji.nrc.data.platform.NearbyRobot
 
 private const val PROJECT = "https://github.com/samsonnjaji/neuromorphic-robot-console"
-private const val SHARING_GUIDE = "$PROJECT/blob/main/docs/CONNECT_A_ROBOT.md"
+private const val GUIDE = "https://nrc.sionaglobal.com/guide/"
+
+@Composable
+fun GuideButton() {
+    val links = LocalUriHandler.current
+    SecondaryButton("How to connect", { links.openUri(GUIDE) })
+}
 
 /** Finds robots that share themselves on this network, and pairs with one. */
 @Composable
@@ -36,6 +42,7 @@ fun NearbyRobots(state: ConsoleState, console: NrcConsole) {
     if (!console.canSearchNearby) {
         Quiet("A browser cannot search your Wi-Fi. To find a robot near you, use the NRC app for Android, Windows, macOS or Linux.")
         SecondaryButton("Get the app", { links.openUri("$PROJECT/releases/latest") })
+        GuideButton()
         return
     }
     val nearby = state.nearby
@@ -58,7 +65,7 @@ fun NearbyRobots(state: ConsoleState, console: NrcConsole) {
         nearby.items == null -> PrimaryButton("Find robots on this Wi-Fi", console::searchNearby)
         else -> SecondaryButton("Search again", console::searchNearby, enabled = !nearby.pairing)
     }
-    if (nearby.items?.isEmpty() == true) SecondaryButton("Open the guide", { links.openUri(SHARING_GUIDE) })
+    if (nearby.items.isNullOrEmpty()) GuideButton()
 }
 
 @Composable

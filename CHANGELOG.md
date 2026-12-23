@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- The guide for connecting a robot is now a [web page](https://nrc.sionaglobal.com/guide/), and it also covers connecting through a server. **How to connect** opens it from the apps.
+
 ## 1.2.0
 
 ### Added

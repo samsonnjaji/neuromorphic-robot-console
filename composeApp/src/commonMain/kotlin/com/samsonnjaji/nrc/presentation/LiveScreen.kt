@@ -57,6 +57,7 @@ fun LiveScreen(state: ConsoleState, console: NrcConsole, wide: Boolean, openSett
             ) {
                 RobotList(state, console)
                 if (state.robots.error != null) PrimaryButton("Open settings", openSettings)
+                if (state.robots.items.isNullOrEmpty()) GuideButton()
             }
             else -> Welcome(
                 if (state.link == LinkStatus.WAITING) "Waiting for $robot" else "Connecting",
