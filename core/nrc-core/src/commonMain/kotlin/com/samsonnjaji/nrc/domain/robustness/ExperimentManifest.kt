@@ -9,7 +9,10 @@ enum class ExperimentSourceType {
     MCAP_RECORDING,
     ROS_BAG_RECORDING,
     CARLA_SIMULATION,
-    ISAAC_SIMULATION
+    ISAAC_SIMULATION,
+
+    /** Telemetry read from the Platform API, whose upstream origin is not declared in the envelope. */
+    PLATFORM_STREAM
 }
 
 /**

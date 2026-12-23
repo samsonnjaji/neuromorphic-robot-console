@@ -18,6 +18,22 @@ data class ApiError(
 )
 
 @Serializable
+data class ReadinessResponse(
+    val status: String,
+    val database: String,
+    val objectStorage: String
+)
+
+@Serializable
+data class RobotStatusRecord(
+    val robotId: String,
+    val lastSequence: Long,
+    val lastReceivedAtUnixMs: Long,
+    val batteryPercent: Int,
+    val emergencyStop: Boolean
+)
+
+@Serializable
 data class CreateExperimentRequest(
     val name: String,
     val description: String = "",

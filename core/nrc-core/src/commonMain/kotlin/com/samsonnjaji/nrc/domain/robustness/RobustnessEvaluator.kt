@@ -4,6 +4,20 @@ import com.samsonnjaji.nrc.domain.model.EventSample
 import com.samsonnjaji.nrc.domain.model.RobotTelemetry
 import kotlin.math.roundToInt
 
+/** Identifies what a stress test ran on, so a report never claims a source it did not use. */
+data class InputProvenance(
+    val sourceType: ExperimentSourceType,
+    val sourceId: String,
+    val modelIdentifier: String,
+    val modelVersion: String
+) {
+    companion object {
+        val SIMULATOR = InputProvenance(
+            ExperimentSourceType.SIMULATOR, "nrc-demo-simulator", "demo-perception-stack", "simulated-v1"
+        )
+    }
+}
+
 /**
  * Applies reproducible, synthetic sensor perturbations to a telemetry snapshot.
  * This prototype does not simulate calibrated atmospheric optics, sensor hardware, or model accuracy.
@@ -12,7 +26,8 @@ class RobustnessEvaluator {
     fun evaluate(
         baseline: RobotTelemetry,
         scenario: EnvironmentScenario,
-        experimentId: String = "NRC-UNTRACKED"
+        experimentId: String = "NRC-UNTRACKED",
+        provenance: InputProvenance = InputProvenance.SIMULATOR
     ): StressTestReport {
         val retainedLidar = retainDeterministically(baseline.lidar, scenario.lidarRetention)
             .mapIndexed { index, point ->
@@ -54,12 +69,12 @@ class RobustnessEvaluator {
 
         val manifest = ExperimentManifest(
             experimentId = experimentId,
-            sourceType = ExperimentSourceType.SIMULATOR,
-            sourceId = "nrc-demo-simulator",
+            sourceType = provenance.sourceType,
+            sourceId = provenance.sourceId,
             sourceSequence = baseline.sequence,
             sourceTimestampMs = baseline.timestampMs,
-            modelIdentifier = "demo-perception-stack",
-            modelVersion = "simulated-v0.2",
+            modelIdentifier = provenance.modelIdentifier,
+            modelVersion = provenance.modelVersion,
             scenario = scenario,
             lidarRetention = scenario.lidarRetention,
             eventRetention = scenario.eventRetention,

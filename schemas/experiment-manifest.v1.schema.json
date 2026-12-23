@@ -37,7 +37,8 @@
         "MCAP_RECORDING",
         "ROS_BAG_RECORDING",
         "CARLA_SIMULATION",
-        "ISAAC_SIMULATION"
+        "ISAAC_SIMULATION",
+        "PLATFORM_STREAM"
       ]
     },
     "sourceId": {
