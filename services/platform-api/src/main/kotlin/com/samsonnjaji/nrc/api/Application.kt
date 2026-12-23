@@ -136,6 +136,7 @@ fun Application.module(
     install(ContentNegotiation) {
         json(jsonFormat)
     }
+    requireHttpsBehindProxy()
     install(WebSockets) {
         pingPeriod = 20.seconds
         timeout = 20.seconds

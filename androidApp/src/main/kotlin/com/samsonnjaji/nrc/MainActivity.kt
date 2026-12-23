@@ -1,8 +1,10 @@
 package com.samsonnjaji.nrc
 
+import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
@@ -29,6 +31,11 @@ class MainActivity : ComponentActivity(), NrcPlatform {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent { App(this) }
+    }
+
+    override fun onThemeShown(dark: Boolean) {
+        val bars = if (dark) SystemBarStyle.dark(Color.TRANSPARENT) else SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+        enableEdgeToEdge(bars, bars)
     }
 
     override suspend fun saveFile(fileName: String, mimeType: String, text: String): Boolean {

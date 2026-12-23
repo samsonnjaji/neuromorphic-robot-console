@@ -3,12 +3,14 @@ package com.samsonnjaji.nrc.api
 import com.samsonnjaji.nrc.api.model.ApiError
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
+import io.ktor.server.application.Application
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.application.ApplicationCallPipeline
 import io.ktor.server.application.call
 import io.ktor.server.request.header
 import io.ktor.server.request.host
 import io.ktor.server.request.path
+import io.ktor.server.request.uri
 import io.ktor.server.response.header
 import io.ktor.server.response.respond
 import io.ktor.server.routing.Route
@@ -33,6 +35,20 @@ fun requireSafeExposure(host: String, token: String?) {
     }
     require(InetAddress.getByName(host).isLoopbackAddress) {
         "NRC_API_TOKEN is required when NRC_API_HOST ($host) is reachable from other machines."
+    }
+}
+
+/** Sends plain http visitors to https when a TLS proxy reports their scheme, so no one types a token on an unencrypted page. */
+fun Application.requireHttpsBehindProxy() {
+    intercept(ApplicationCallPipeline.Plugins) {
+        when (call.request.header(HttpHeaders.XForwardedProto)?.lowercase()) {
+            "https" -> call.response.header(HttpHeaders.StrictTransportSecurity, "max-age=31536000")
+            "http" -> {
+                call.response.header(HttpHeaders.Location, "https://${call.request.host()}${call.request.uri}")
+                call.respond(HttpStatusCode.PermanentRedirect)
+                finish()
+            }
+        }
     }
 }
 

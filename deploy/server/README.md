@@ -21,7 +21,7 @@ One container serves the API and the web client. PostgreSQL stores experiments. 
    docker compose -f deploy/server/compose.yaml up -d --build
    ```
 
-The port is published on this machine only. To let other machines connect, put a reverse proxy with a TLS certificate (Caddy, nginx, Traefik) in front and forward the original `Host` header. The apps refuse plain `http://` for remote servers because it would expose the access token.
+The port is published on this machine only. To let other machines connect, put a reverse proxy with a TLS certificate (Caddy, nginx, Traefik) in front and forward the original `Host` header. If the proxy also sends `X-Forwarded-Proto`, as most do, the server moves plain `http://` visitors to `https://`. The apps refuse plain `http://` for remote servers because it would expose the access token.
 
 ## Connect a robot
 

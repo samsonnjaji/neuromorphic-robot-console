@@ -1,6 +1,6 @@
 # NRC session handoff
 
-**Last updated:** 2026-12-23, version 1.0.0 is published and the 1.1.0 redesign is on branch `feat/premium-ui`. The remote repository is the source of truth: check `main`, open pull requests and the latest CI run first. What changed is in the [changelog](../CHANGELOG.md), how to publish in [RELEASING.md](RELEASING.md), and older history in Git.
+**Last updated:** 2026-12-23, version 1.1.0 is published. The remote repository is the source of truth: check `main`, open pull requests and the latest CI run first. What changed is in the [changelog](../CHANGELOG.md), how to publish in [RELEASING.md](RELEASING.md), and older history in Git.
 
 ## 1. Product direction and agreed architecture
 
