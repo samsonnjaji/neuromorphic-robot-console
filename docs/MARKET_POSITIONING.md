@@ -1,6 +1,6 @@
 # NRC Market Positioning
 
-**Research date:** 15 November 2026
+**Research date:** 15 November 2026; phone apps, Foxglove and failure recording checked on 23 December 2026
 
 ## Strategic decision
 
@@ -13,6 +13,25 @@ NRC should not compete head-on as another generic robot dashboard, fleet manager
 Foxglove supports live ROS 2 visualization, recorded-data playback, multimodal logs, recording organization, dataset curation and incident investigation.
 
 PlotJuggler provides high-performance time-series visualization, live streaming, data transforms and ROS 1/2 integrations.
+
+In 2026 Foxglove added AI agents, search inside images and video, and datasets for training. It can load several recordings at once to compare them. It has a free plan and is free for students and researchers.
+
+### Phone apps for ROS 2
+
+These are on Google Play and connect to a robot on the same network. The details come from each project's own announcement; NRC has not tested the apps.
+
+| App | Main use | Can control the robot |
+| --- | --- | --- |
+| VizMini2 | RViz-like 3D view, maps, plots and recordings on phone and PC; finds robots on the network | Yes |
+| Scry | Finds the cause of a problem by chatting with an AI assistant; alerts in the background | Yes, after approval |
+| Mobile ROS | Drives and maps, with plain-language commands | Yes |
+| ROSDeck | Split-screen panels for driving and inspecting | Yes |
+
+Watching a robot on a phone is therefore not a difference. None of these announcements describes measuring perception mistakes in rain, fog or darkness, which is NRC's subject.
+
+### Recording failures
+
+ROS 2 can keep the last seconds in memory (rosbag2 snapshot mode), but something else has to trigger the save. ros2_medkit saves topics when a fault is confirmed. NRC's planned black box should reuse snapshot mode where it can.
 
 ### Robot operations and fleet management
 
@@ -83,6 +102,14 @@ NRC must measure, rather than assume:
 
 - Foxglove ROS 2 integration: https://docs.foxglove.dev/docs/getting-started/frameworks/ros2
 - Foxglove data platform: https://docs.foxglove.dev/docs/data
+- Foxglove pricing: https://foxglove.dev/pricing
+- Foxglove agents and datasets: https://foxglove.dev/blog/introducing-the-agentic-data-platform-for-physical-ai
+- VizMini2: https://discourse.openrobotics.org/t/60414
+- Scry: https://phaneron-robotics.github.io/scry/
+- Mobile ROS: https://discourse.openrobotics.org/t/60045
+- ROSDeck: https://discourse.openrobotics.org/t/53466
+- rosbag2 snapshot mode: https://github.com/ros2/rosbag2
+- ros2_medkit snapshots: https://selfpatch.github.io/ros2_medkit/tutorials/snapshots.html
 - PlotJuggler: https://index.ros.org/p/plotjuggler/
 - InOrbit product: https://www.inorbit.ai/product
 - Formant platform: https://www.formant.ai/products

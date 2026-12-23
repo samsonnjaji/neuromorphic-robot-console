@@ -2,6 +2,44 @@
 
 This roadmap sequences platform work so that every phase produces a usable, testable increment. Competition success is not a dependency for continuing the product.
 
+## After 1.2.0 — what makes NRC different
+
+**Aim:** NRC answers one question better than any other tool: *can this robot still see when conditions get bad, and can you prove it?*
+
+Watching a ROS 2 robot from a phone is no longer special; several apps do it ([comparison](MARKET_POSITIONING.md#phone-apps-for-ros-2)). Nothing below is built yet. The order is the plan, and user interviews can change it.
+
+### Step 1 — Trust the basics
+
+- [ ] Test with one physical robot and one physical phone.
+- [ ] Encrypt the connection on the same Wi-Fi, and pair by scanning a QR code.
+- [ ] Show the robot's camera picture live and in replay. NRC shows detections today, but not the picture they came from.
+- [ ] Alert the phone while the app is in the background: low battery, emergency stop, connection lost.
+- [ ] Publish on Google Play.
+
+**Done when:** a new user watches their own robot within ten minutes, without help.
+
+### Step 2 — Prove what the robot sees
+
+- [ ] **Field test mode.** Walk beside the robot and tap **Missed it** or **False alarm** when it gets something wrong. The taps are saved on the mission timeline, so NRC can count real mistakes instead of showing only the model's own confidence.
+- [ ] **Black box.** The robot program keeps the last 30 seconds in memory and saves them by itself when an alert starts, so the moment before a failure is never lost.
+- [ ] **Two eyes.** Show a normal camera and an event camera side by side on the same moment, with the mistakes of each one counted.
+- [ ] **Before and after.** Run two versions of a model on the same recording and show what got better or worse in each condition.
+- [ ] **Proof report.** One page to share: conditions tested, minutes recorded, mistakes counted, model version, and what was not tested. It is evidence, not a safety certificate.
+
+**Done when:** a team finds a mistake in the field, fixes its model, and shows with NRC that the fix works.
+
+### Step 3 — Reach more people
+
+- [ ] Starter kits for robots without ROS 2, such as Raspberry Pi and ESP32 projects, for students and makers.
+- [ ] iPhone app.
+- [ ] Ask about a recording in plain words. Each answer links to the moment it came from. Other tools already have assistants, so this waits until NRC has field test data worth asking about.
+
+### Not planned
+
+- **Driving the robot.** Other apps do this, and NRC stays read-only by design (see the safety gate below).
+- **Managing large fleets.** InOrbit and Formant already serve this.
+- **A 3D view like RViz.** VizMini2, Foxglove and Rerun already do this well.
+
 ## Phase 0 — Platform foundation
 
 **Goal:** agree on boundaries before adding services.
@@ -72,6 +110,7 @@ This roadmap sequences platform work so that every phase produces a usable, test
 - [x] Capture an explicit allowlist of ROS 2 topics to MCAP, read-only (PR #19).
 - [x] Decode selected ROS 2 message types into live telemetry (1.0.0).
 - [x] Reconnect after a server failure and drop stale readings (1.0.0).
+- [x] Find and watch a robot on the same Wi-Fi without a server (1.2.0).
 - [ ] Report dropped messages and transform sensor frames (TF).
 - [ ] Stream one physical robot.
 - [ ] Support ROS bag import and validate one real sensor recording end-to-end.
