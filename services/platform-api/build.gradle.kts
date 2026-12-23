@@ -19,6 +19,7 @@ application {
 distributions.main {
     contents {
         from(project(":composeApp").layout.buildDirectory.dir("dist/wasmJs/productionExecutable")) { into("web") }
+        from(rootProject.file("LICENSE"))
     }
 }
 listOf("installDist", "distZip", "distTar").forEach { name ->

@@ -1,6 +1,6 @@
 # Runs a published NRC release on a small free server, so the host does not have to build the apps.
 FROM eclipse-temurin:17-jre-alpine
-ARG NRC_VERSION=1.1.1
+ARG NRC_VERSION=1.1.2
 ADD https://github.com/samsonnjaji/neuromorphic-robot-console/releases/download/v${NRC_VERSION}/platform-api-${NRC_VERSION}.zip /tmp/nrc.zip
 RUN unzip -q /tmp/nrc.zip -d /opt && mv /opt/platform-api-${NRC_VERSION} /opt/nrc && rm /tmp/nrc.zip && adduser -S -u 10001 nrc
 USER 10001

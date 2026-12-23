@@ -20,4 +20,4 @@ plugins {
     alias(libs.plugins.composeCompiler) apply false
 }
 
-version = "1.1.1"
+version = "1.1.2"
