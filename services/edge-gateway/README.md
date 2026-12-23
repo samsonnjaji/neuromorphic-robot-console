@@ -1,8 +1,50 @@
-# NRC Edge Gateway — MCAP ingestion v1
+# NRC edge gateway
 
-This package provides NRC's offline MCAP recording importer. It inspects recorded MCAP files and registers the original recording plus a versioned provenance manifest through the existing NRC Platform API.
+Connects a robot to an NRC server, read-only. It streams live ROS 2 topics, captures them to MCAP, and uploads MCAP recordings with verified checksums. It never publishes to ROS 2 and never commands a robot.
 
-It is an **offline, read-only recording importer**. It does not yet subscribe to live ROS 2 topics, decode ROS 2 CDR payloads, convert sensor messages into dashboard telemetry, or issue robot commands.
+## Stream a robot live
+
+Run it on the robot, or on any Linux computer in the same ROS 2 network. The container brings ROS 2 Jazzy and everything else it needs. Build it from the repository root:
+
+```bash
+docker build -t nrc-edge -f deploy/edge/Dockerfile services/edge-gateway
+```
+
+```bash
+export NRC_API_TOKEN=...   # the token of your NRC server
+docker run -d --name nrc-edge --restart unless-stopped --network host --ipc host \
+  -e NRC_API_TOKEN -e ROS_DOMAIN_ID nrc-edge live \
+  --api-url https://nrc.example.org --robot-id rover-01 \
+  --odom-topic /odom --scan-topic /scan --battery-topic /battery_state
+```
+
+Name only the topics the robot has. Each option expects one message type:
+
+| Option | Message type | Shows |
+| --- | --- | --- |
+| `--scan-topic` | `sensor_msgs/LaserScan` | LiDAR |
+| `--odom-topic` | `nav_msgs/Odometry` | Path, heading, speed, turn rate |
+| `--imu-topic` | `sensor_msgs/Imu` | Acceleration, and turn rate without odometry |
+| `--battery-topic` | `sensor_msgs/BatteryState` | Battery |
+| `--emergency-stop-topic` | `std_msgs/Bool` | Emergency stop state, true when stopped |
+| `--detections-topic` | `vision_msgs/Detection2DArray` | Detected objects and confidence |
+| `--camera-info-topic` | `sensor_msgs/CameraInfo` | Adds the direction of each detection |
+| `--events-topic` | `event_camera_msgs/EventPacket` | Event camera and event rate |
+| `--inference-latency-ms-topic` | `std_msgs/Float32` | Model inference time in milliseconds |
+| `--cpu-percent-topic` | `std_msgs/Float32` | CPU load |
+| `--snn-topic` | `std_msgs/String` | Spiking layers, as JSON |
+
+`--rate-hz` sets the snapshots per second (default 10). If the LiDAR is not mounted facing forward, set `--scan-yaw-degrees` to how far it is turned to the left.
+
+The spiking-layer message is a JSON list:
+
+```json
+[{"layerName": "ALIF-1", "activeNeurons": 128, "neuronCount": 256, "spikesPerSecond": 640, "meanMembranePotentialMv": -61.2}]
+```
+
+Without the container, source ROS 2 first, install the package as described below, and add `ros-jazzy-vision-msgs` or `ros-jazzy-event-camera-py` if you use those topics.
+
+## MCAP recordings
 
 ## Capabilities
 
@@ -43,28 +85,6 @@ nrc-edge inspect ./recording.mcap
 
 This validates the file and prints a summary containing the SHA-256 digest, channel/topic inventory, message counts and separate timestamp ranges. It does not contact the Platform API.
 
-## Generate a synthetic local test recording
-
-The repository includes a fixture generator for validating the importer without hardware. Its output is explicitly synthetic and must not be reported as physical sensor data.
-
-```bash
-python services/edge-gateway/examples/create_synthetic_mcap.py --output ./synthetic-demo.mcap --messages 10
-nrc-edge inspect ./synthetic-demo.mcap
-```
-
-To ingest this fixture into a running local NRC API, use `--data-origin SIMULATED`:
-
-```bash
-nrc-edge ingest ./synthetic-demo.mcap \
-  --api-url http://127.0.0.1:8080 \
-  --robot-id nrc-demo-robot \
-  --source-id synthetic-fixture \
-  --scenario CLEAR \
-  --data-origin SIMULATED
-```
-
-The CLI reports both artifact IDs and returns success only after the API reports both artifacts `VERIFIED`. This tests the gateway-to-API/object-store path with synthetic data; it does not validate a physical sensor.
-
 ## Ingest a recording into NRC
 
 Start the local NRC PostgreSQL and RustFS services and Platform API using [the local development guide](../../deploy/local/README.md). The API must be reachable on loopback and configured with both PostgreSQL and S3-compatible object storage.
@@ -82,7 +102,7 @@ If `--experiment-id` is omitted, the gateway creates an experiment with model id
 
 The gateway creates a run, transitions it to `RUNNING`, creates and finalizes an MCAP recording session, uploads the original file and manifest, then marks the run `COMPLETED`. If an upload fails, it attempts to mark the run `FAILED`; the original error is returned to the caller.
 
-## Live ROS 2 capture (Linux/WSL)
+## Capture ROS 2 topics to MCAP
 
 The read-only capture command uses the ROS 2 rosbag2 recorder and its MCAP storage plugin. Install the plugin for the sourced ROS distribution, then run inside the ROS 2 environment:
 
@@ -102,7 +122,7 @@ nrc-edge ros2-capture \
 
 The output directory must not already exist. The command records only the explicit topic allowlist; it does not use `--all`, publish commands or actuate the robot. If no duration is supplied, press Ctrl+C to stop and finalize the bag. The default rosbag2 cache is 64 MiB per buffer; rosbag2 double buffering may use up to twice that amount. Use `--max-cache-size-bytes 0` for direct-to-disk writes, or provide `--qos-profile-overrides-path` for topic-specific QoS. With `--use-sim-time`, recording waits for the first `/clock` message.
 
-After recording stops, NRC finds the generated MCAP file(s) and ingests them through the existing API/artifact workflow. If ingestion fails because the API is unavailable, the local MCAP files remain in the output directory and can be imported later with `nrc-edge ingest`. This is recorded capture and upload, not live dashboard telemetry or CDR decoding.
+After recording stops, NRC finds the generated MCAP file(s) and ingests them through the existing API/artifact workflow. If ingestion fails because the API is unavailable, the local MCAP files remain in the output directory and can be imported later with `nrc-edge ingest`. 
 
 ## Provenance and timestamps
 
@@ -114,10 +134,10 @@ The current contract is [edge-recording-manifest.v2.schema.json](../../schemas/e
 - A publish timestamp of zero is counted as unavailable and is not replaced.
 - Channel metadata, including producer-supplied frame/unit hints, is retained as strings.
 - The gateway's `recordedAtUnixMs` is the time the manifest was generated; it is not a sensor timestamp.
-- `dataOrigin` is an explicit caller-supplied label: `PHYSICAL_SENSOR`, `SIMULATED`, `DATASET` or `UNKNOWN`. It is never inferred from the MCAP profile. Known synthetic-fixture markers block accidental `PHYSICAL_SENSOR` or `DATASET` relabelling; this is an accidental-misclassification guard, not cryptographic origin attestation.
+- `dataOrigin` is an explicit caller-supplied label: `PHYSICAL_SENSOR`, `SIMULATED`, `DATASET` or `UNKNOWN`. It is never inferred from the MCAP profile. Known synthetic markers block accidental `PHYSICAL_SENSOR` or `DATASET` relabelling; this is an accidental-misclassification guard, not cryptographic origin attestation.
 - `ingestionMode` is `RECORDED`, describing the MCAP ingestion path rather than claiming the source was physical.
 
-This version indexes MCAP metadata only. Frame IDs or units embedded inside serialized message payloads are not decoded. They remain in the untouched original MCAP and will be interpreted by a later ROS 2 message-decoding adapter.
+This version indexes MCAP metadata only. Frame IDs or units embedded inside serialized message payloads are not decoded. They remain in the untouched original MCAP.
 
 ## Upload behavior
 
@@ -131,7 +151,7 @@ The client uses bounded 1 MiB reads while sending each part. It does not print o
 
 ## Security and safety boundary
 
-- The current Platform API is an unauthenticated local MVP. Keep it bound to loopback; do not expose it to a public or shared network.
+- Pass the server's access token through `NRC_API_TOKEN`, never on the command line. Use `https://` for any server that is not on this machine.
 - Use only trusted local recordings and a trusted API endpoint.
 - The gateway is read-only. There are no ROS 2 publishers, motion commands, motor-control interfaces or robot actuation paths.
 - Synthetic, dataset and physical-sensor origins must remain distinguishable. The manifest separates caller-supplied `dataOrigin` from the fixed `ingestionMode: RECORDED`, and explicitly records that inference was not executed.
@@ -139,13 +159,4 @@ The client uses bounded 1 MiB reads while sending each part. It does not print o
 
 ## Sensor observation contract
 
-The separate [Sensor Observation Envelope v1](../../schemas/sensor-observation-envelope.v1.schema.json) describes one topic observation without padding the existing aggregated RobotTelemetry snapshot. Large raw payloads stay in the MCAP artifact. Payload decoding is not performed by the capture command.
-
-## Next edge-gateway increments
-
-1. Add ROS 2 topic discovery and explicitly configured read-only subscriptions.
-2. Decode selected ROS 2 message types with their declared schemas.
-3. Normalize source timestamps, frame IDs and units without silently substituting missing values.
-4. Add bounded live-message buffering, explicit backpressure/drop metrics and reconnect handling.
-5. Publish compact, validated telemetry snapshots through the existing API while retaining raw recordings as artifacts.
-6. Validate the end-to-end path using one real robot or sensor recording.
+The separate [Sensor Observation Envelope v1](../../schemas/sensor-observation-envelope.v1.schema.json) describes one topic observation without padding the existing aggregated RobotTelemetry snapshot. Large raw payloads stay in the MCAP artifact.

@@ -114,3 +114,17 @@ jobs:
 
       - name: Build Android application
         run: ./gradlew :androidApp:assembleDebug :androidApp:lintVitalRelease
+
+  robot-gateway:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Build the ROS 2 gateway image
+        run: docker build -t nrc-edge -f deploy/edge/Dockerfile services/edge-gateway
+
+      - name: Check that every supported ROS message type is installed
+        run: >
+          docker run --rm --entrypoint /ros_entrypoint.sh nrc-edge
+          python3 -c "from nrc_edge_gateway.ros2_live import TOPICS, _load_message_types; import event_camera_py; print(len(_load_message_types(TOPICS)), 'message types')"

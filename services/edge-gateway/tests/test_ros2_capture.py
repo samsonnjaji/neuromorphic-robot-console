@@ -7,13 +7,13 @@ import unittest
 from pathlib import Path
 from typing import Any
 
+from mcap_fixture import create_synthetic_mcap
 from nrc_edge_gateway.ros2_capture import (
     Ros2BagRecorder,
     Ros2CaptureError,
     Ros2RecordOptions,
     build_ros2_record_command,
 )
-from nrc_edge_gateway.synthetic_fixture import create_synthetic_mcap
 
 
 class FakeProcess:

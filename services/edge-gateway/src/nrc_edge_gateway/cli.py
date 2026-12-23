@@ -1,9 +1,10 @@
-"""Command-line entry point for NRC MCAP inspection, ingestion and ROS 2 capture."""
+"""Command-line entry point: live ROS 2 telemetry, ROS 2 capture, and MCAP inspection and ingestion."""
 
 from __future__ import annotations
 
 import argparse
 import json
+import logging
 import os
 import sys
 from pathlib import Path
@@ -17,6 +18,14 @@ from .ros2_capture import (
     Ros2BagRecorder,
     Ros2CaptureError,
     Ros2RecordOptions,
+)
+from .ros2_live import (
+    TOPICS,
+    Ros2LiveError,
+    Ros2LiveOptions,
+    TelemetryPublisher,
+    run_live,
+    validate_live_options,
 )
 
 SCENARIOS = ("CLEAR", "HEAVY_RAIN", "FOG", "LOW_LIGHT", "DUST_SMOKE")
@@ -52,7 +61,7 @@ def _add_ingest_options(command: argparse.ArgumentParser) -> None:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="nrc-edge",
-        description="Inspect and ingest recorded MCAP data into NRC; optionally capture ROS 2 topics read-only.",
+        description="Stream a ROS 2 robot to NRC, or capture and ingest its recordings. Always read-only.",
     )
     commands = parser.add_subparsers(dest="command", required=True)
 
@@ -110,7 +119,40 @@ def build_parser() -> argparse.ArgumentParser:
         help="ROS 2 CLI executable (default: ros2)",
     )
     _add_ingest_options(capture_command)
+
+    live_command = commands.add_parser(
+        "live", help="stream live telemetry from ROS 2 topics to the NRC server"
+    )
+    live_command.add_argument(
+        "--api-url", default=os.getenv("NRC_API_BASE_URL", "http://127.0.0.1:8080")
+    )
+    live_command.add_argument("--robot-id", required=True)
+    live_command.add_argument("--rate-hz", type=float, default=10.0, help="snapshots per second (default 10)")
+    live_command.add_argument(
+        "--scan-yaw-degrees",
+        type=float,
+        default=0.0,
+        help="how far the LiDAR is turned to the left of the robot's forward direction",
+    )
+    for source, (message_type, feeds) in TOPICS.items():
+        live_command.add_argument(f"--{source}-topic", metavar="TOPIC", help=f"{feeds} ({message_type})")
     return parser
+
+
+def _run_live(arguments: argparse.Namespace) -> int:
+    topics = {
+        source: topic
+        for source in TOPICS
+        if (topic := getattr(arguments, source.replace("-", "_") + "_topic"))
+    }
+    options = Ros2LiveOptions(topics, arguments.rate_hz, arguments.scan_yaw_degrees)
+    validate_live_options(options)
+    logging.basicConfig(level=logging.INFO, format="nrc-edge: %(message)s")
+    run_live(
+        options,
+        TelemetryPublisher(arguments.api_url, arguments.robot_id, os.getenv("NRC_API_TOKEN") or None),
+    )
+    return 0
 
 
 def _capture_ros2(arguments: argparse.Namespace) -> int:
@@ -191,6 +233,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(json.dumps(result.summary(), indent=2, sort_keys=True))
             return 0
 
+        if arguments.command == "live":
+            return _run_live(arguments)
+
         if arguments.command == "ros2-capture":
             return _capture_ros2(arguments)
 
@@ -217,6 +262,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         McapValidationError,
         NrcApiError,
         Ros2CaptureError,
+        Ros2LiveError,
         OSError,
         ValueError,
     ) as failure:

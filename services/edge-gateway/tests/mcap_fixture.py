@@ -1,4 +1,4 @@
-"""Generate clearly labelled synthetic ROS 2-style MCAP data for local smoke tests."""
+"""Generate clearly labelled synthetic ROS 2-style MCAP data for the tests."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from pathlib import Path
 
 from mcap.writer import CompressionType, Writer
 
-from . import __version__
+from nrc_edge_gateway import __version__
 
 
 def create_synthetic_mcap(

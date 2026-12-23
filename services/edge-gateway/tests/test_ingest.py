@@ -7,8 +7,8 @@ from typing import Any
 
 from mcap.writer import CompressionType, Writer
 
+from mcap_fixture import create_synthetic_mcap
 from nrc_edge_gateway.ingest import NrcMcapIngestor
-from nrc_edge_gateway.synthetic_fixture import create_synthetic_mcap
 
 
 def write_fixture(path: Path) -> None:

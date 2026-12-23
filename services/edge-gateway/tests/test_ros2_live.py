@@ -1,0 +1,179 @@
+from __future__ import annotations
+
+import json
+import math
+import threading
+import unittest
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from types import SimpleNamespace as Msg
+
+from nrc_edge_gateway.cli import build_parser, main
+from nrc_edge_gateway.ros2_live import (
+    BATTERY_STALE_AFTER_SECONDS,
+    MAX_LIDAR_POINTS,
+    TelemetryPublisher,
+    TelemetrySnapshot,
+)
+
+
+class Clock:
+    now = 100.0
+
+    def __call__(self) -> float:
+        return self.now
+
+
+def scan(ranges: list[float]) -> Msg:
+    return Msg(ranges=ranges, range_min=0.1, range_max=10.0, angle_min=0.0, angle_increment=0.01)
+
+
+def detection(score: float, x: float) -> Msg:
+    weak = Msg(hypothesis=Msg(class_id="other", score=0.1))
+    best = Msg(hypothesis=Msg(class_id="cone", score=score))
+    return Msg(results=[weak, best], bbox=Msg(center=Msg(position=Msg(x=x))))
+
+
+class SnapshotTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.clock = Clock()
+        self.snapshot = TelemetrySnapshot(clock=self.clock)
+
+    def payload(self) -> dict:
+        return self.snapshot.payload(7, 1_000) or {}
+
+    def test_only_delivered_values_are_reported(self) -> None:
+        self.assertIsNone(self.snapshot.payload(1, 1))
+        self.snapshot.update("battery", Msg(percentage=0.5))
+        self.assertEqual({"sequence": 7, "timestampMs": 1_000, "batteryPercent": 50}, self.payload())
+
+    def test_a_silent_topic_disappears_instead_of_repeating(self) -> None:
+        self.snapshot.update("scan", scan([1.0]))
+        self.snapshot.update("battery", Msg(percentage=0.5))
+        self.snapshot.update("emergency-stop", Msg(data=True))
+        self.clock.now += 3
+        self.assertNotIn("lidar", self.payload())
+        self.assertEqual(50, self.payload()["batteryPercent"])
+        self.clock.now += BATTERY_STALE_AFTER_SECONDS
+        self.assertNotIn("batteryPercent", self.payload())
+        self.assertTrue(self.payload()["emergencyStop"])
+        self.snapshot.forget("emergency-stop")
+        self.assertIsNone(self.snapshot.payload(1, 1))
+
+    def test_thinning_a_scan_keeps_the_nearest_obstacle(self) -> None:
+        ranges = [5.0] * 1000
+        ranges[503] = 0.4
+        ranges[10] = math.inf
+        ranges[11] = 0.01
+        self.snapshot.update("scan", scan(ranges))
+        points = self.payload()["lidar"]
+        self.assertLessEqual(len(points), MAX_LIDAR_POINTS)
+        nearest = min(points, key=lambda point: point["distanceMeters"])
+        self.assertEqual({"angleRadians": 5.03, "distanceMeters": 0.4}, nearest)
+
+    def test_odometry_heading_and_unmeasured_battery(self) -> None:
+        quarter_turn = Msg(x=0.0, y=0.0, z=math.sin(math.pi / 4), w=math.cos(math.pi / 4))
+        self.snapshot.update(
+            "odom",
+            Msg(
+                pose=Msg(pose=Msg(position=Msg(x=1.0, y=math.nan), orientation=quarter_turn)),
+                twist=Msg(twist=Msg(linear=Msg(x=-0.2), angular=Msg(z=0.1))),
+            ),
+        )
+        self.snapshot.update("battery", Msg(percentage=math.nan))
+        payload = self.payload()
+        self.assertAlmostEqual(math.pi / 2, payload["headingRadians"], places=3)
+        self.assertEqual(-0.2, payload["linearVelocityMps"])
+        self.assertNotIn("yMeters", payload)
+        self.assertNotIn("batteryPercent", payload)
+
+    def test_imu_marks_missing_measurements(self) -> None:
+        vector = Msg(x=0.1, y=0.2, z=9.8)
+        self.snapshot.update(
+            "imu",
+            Msg(
+                angular_velocity=vector,
+                angular_velocity_covariance=[0.0] * 9,
+                linear_acceleration=vector,
+                linear_acceleration_covariance=[-1.0] + [0.0] * 8,
+            ),
+        )
+        self.assertEqual(9.8, self.payload()["angularVelocityRadS"])
+        self.assertNotIn("imu", self.payload())
+
+    def test_detections_get_a_direction_only_with_camera_geometry(self) -> None:
+        self.snapshot.update("detections", Msg(detections=[detection(0.9, 420.0)]))
+        self.assertEqual([{"label": "cone", "confidence": 0.9}], self.payload()["detections"])
+        self.snapshot.update("camera-info", Msg(k=[100.0, 0, 320.0, 0, 100.0, 240.0, 0, 0, 1]))
+        self.assertEqual(45.0, self.payload()["detections"][0]["bearingDegrees"])
+        self.snapshot.update("detections", Msg(detections=[]))
+        self.assertEqual([], self.payload()["detections"])
+
+    def test_events_are_thinned_but_counted_in_full(self) -> None:
+        events = [{"x": 320, "y": 120, "p": index % 2 == 0} for index in range(1000)]
+        self.snapshot.event_decoder = Msg(decode=lambda _: None, get_cd_events=lambda: events)
+        packet = Msg(width=640, height=480, events=b"encoded")
+        self.snapshot.update("events", packet)
+        self.clock.now += 0.5
+        self.snapshot.update("events", packet)
+        payload = self.payload()
+        self.assertEqual(2000, payload["eventRateHz"])
+        self.assertLessEqual(len(payload["events"]), 200)
+        self.assertEqual({"x": 0.5, "y": 0.25, "polarity": 1}, payload["events"][0])
+
+    def test_malformed_spiking_layers_are_ignored(self) -> None:
+        with self.assertLogs("nrc-edge", "WARNING"):
+            self.snapshot.update("snn", Msg(data='[{"layerName": "a"}]'))
+        self.assertIsNone(self.snapshot.payload(1, 1))
+
+
+class PublisherTests(unittest.TestCase):
+    def test_reuses_one_connection_and_reports_a_refused_token(self) -> None:
+        received: list[tuple[str, str | None, dict, int]] = []
+
+        class Handler(BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+
+            def do_POST(self) -> None:
+                body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                token = self.headers["Authorization"]
+                received.append((self.path, token, body, self.client_address[1]))
+                self.send_response(202 if token == "Bearer good" else 401)
+                self.send_header("Content-Length", "2")
+                self.end_headers()
+                self.wfile.write(b"{}")
+
+            def log_message(self, *_: object) -> None:
+                pass
+
+        server = HTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        url = f"http://127.0.0.1:{server.server_port}"
+        try:
+            good = TelemetryPublisher(url, "rover 1", "good")
+            for sequence in (1, 2):
+                good.publish({"sequence": sequence, "timestampMs": 5})
+            good.close()
+            bad = TelemetryPublisher(url, "rover 1", "bad")
+            with self.assertRaises(PermissionError):
+                bad.publish({"sequence": 1, "timestampMs": 5})
+            bad.close()
+        finally:
+            server.shutdown()
+            server.server_close()
+        path, _, body, port = received[0]
+        self.assertEqual("/api/v1/robots/rover%201/telemetry", path)
+        self.assertEqual((1, 5), (body["sequence"], body["timestampUnixMs"]))
+        self.assertEqual(port, received[1][3], "both snapshots must use one connection")
+        with self.assertRaises(ConnectionError):
+            TelemetryPublisher(url, "rover 1", None, timeout_seconds=1).publish({"sequence": 1, "timestampMs": 5})
+
+
+class CommandTests(unittest.TestCase):
+    def test_live_needs_a_telemetry_topic(self) -> None:
+        arguments = build_parser().parse_args(["live", "--robot-id", "r", "--emergency-stop-topic", "/stop"])
+        self.assertEqual("/stop", arguments.emergency_stop_topic)
+        self.assertEqual(2, main(["live", "--robot-id", "r", "--camera-info-topic", "/camera_info"]))
+
+
+if __name__ == "__main__":
+    unittest.main()
