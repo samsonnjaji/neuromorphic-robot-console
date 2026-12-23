@@ -44,10 +44,12 @@ fun LiveScreen(state: ConsoleState, console: NrcConsole, wide: Boolean, openSett
         val robot = state.settings.robotId
         when (state.link) {
             LinkStatus.NOT_SET_UP -> Welcome(
-                "See what your robot sees", "NRC shows live telemetry that your robot sends to your NRC server. Enter the server address and access token to begin.", wide
+                "See what your robot sees",
+                "NRC shows live telemetry from your robot. Find a robot on the same Wi-Fi, or connect the server that your robot sends to.", wide
             ) {
                 state.linkError?.let { Problem(it) }
-                PrimaryButton("Connect a server", openSettings)
+                NearbyRobots(state, console)
+                SecondaryButton("Connect a server", openSettings)
             }
             LinkStatus.NO_ROBOT -> Welcome(
                 "Choose a robot",

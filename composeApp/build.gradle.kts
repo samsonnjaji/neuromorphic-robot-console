@@ -46,6 +46,9 @@ kotlin {
             implementation(libs.kotlin.test)
             implementation(libs.kotlinx.coroutines.test)
         }
+        // Plain Java networking that Android and desktop share.
+        androidMain { kotlin.srcDir("src/javaMain/kotlin") }
+        jvmMain { kotlin.srcDir("src/javaMain/kotlin") }
         androidMain.dependencies {
             implementation(libs.ktor.client.cio)
         }

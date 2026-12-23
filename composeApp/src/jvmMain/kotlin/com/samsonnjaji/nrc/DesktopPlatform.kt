@@ -23,6 +23,8 @@ class DesktopPlatform : NrcPlatform {
         )
     } ?: AppSettings()
 
+    override val searchNearby = ::searchLan
+
     override suspend fun saveFile(fileName: String, mimeType: String, text: String): Boolean {
         val target = choose(FileDialog.SAVE, "Save $fileName", fileName) ?: return false
         withContext(Dispatchers.IO) { target.writeText(text) }

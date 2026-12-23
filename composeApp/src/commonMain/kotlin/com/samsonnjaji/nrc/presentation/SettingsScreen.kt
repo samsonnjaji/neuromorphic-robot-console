@@ -37,15 +37,19 @@ import com.samsonnjaji.nrc.app.NrcConsole
 import com.samsonnjaji.nrc.app.formatTimestamp
 import com.samsonnjaji.nrc.data.platform.ThemeChoice
 
-const val APP_VERSION = "1.1.2"
+const val APP_VERSION = "1.2.0"
 
 @Composable
 fun SettingsScreen(state: ConsoleState, console: NrcConsole, wide: Boolean) {
     var draft by remember(state.settings) { mutableStateOf(state.settings) }
     val problem = console.problemWith(draft)
 
-    PageTitle("Settings", "Connect the NRC server that your robot sends telemetry to.", wide)
-    Section("Server", "Your robot sends telemetry to this address. The token stays on this device.", wide) {
+    PageTitle("Settings", "Choose where NRC gets its telemetry from.", wide)
+    Section("Nearby robots", "Watch a robot on the same Wi-Fi. It needs no server and no internet.", wide) {
+        NearbyRobots(state, console)
+        state.settings.server?.let { SecondaryButton("Return to ${it.serverUrl.substringAfter("://")}", console::returnToServer) }
+    }
+    Section("Server", "Watch a robot from anywhere. The access token is the password of your NRC server, and it stays on this device.", wide) {
         Column(Modifier.widthIn(max = 560.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Field("Server address", draft.serverUrl, KeyboardType.Uri, example = "https://nrc.example.org") { draft = draft.copy(serverUrl = it.trim()) }
             Field("Access token (optional)", draft.accessToken, KeyboardType.Password, secret = true) {
@@ -54,7 +58,10 @@ fun SettingsScreen(state: ConsoleState, console: NrcConsole, wide: Boolean) {
             Field("Robot ID (optional)", draft.robotId, KeyboardType.Ascii) { draft = draft.copy(robotId = it.trim()) }
         }
         if (problem != null && draft.serverUrl.isNotEmpty()) Problem(problem)
-        PrimaryButton("Save and connect", { console.applySettings(draft) }, enabled = problem == null && draft != state.settings)
+        PrimaryButton("Save and connect", {
+            // Another address replaces the server that a nearby robot had set aside.
+            console.applySettings(if (draft.serverUrl == state.settings.serverUrl) draft else draft.copy(server = null))
+        }, enabled = problem == null && draft != state.settings)
     }
 
     if (state.link != LinkStatus.NOT_SET_UP) {
@@ -149,7 +156,7 @@ fun RobotList(state: ConsoleState, console: NrcConsole) {
 }
 
 @Composable
-private fun Field(label: String, value: String, type: KeyboardType, secret: Boolean = false, example: String? = null, onChange: (String) -> Unit) = OutlinedTextField(
+internal fun Field(label: String, value: String, type: KeyboardType, secret: Boolean = false, example: String? = null, onChange: (String) -> Unit) = OutlinedTextField(
     value, onChange, Modifier.fillMaxWidth(), label = { Text(label) }, placeholder = example?.let { { Text(it) } }, singleLine = true,
     keyboardOptions = KeyboardOptions(keyboardType = type, autoCorrectEnabled = false),
     shape = ControlShape, colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = colors.quiet.copy(alpha = 0.6f)),

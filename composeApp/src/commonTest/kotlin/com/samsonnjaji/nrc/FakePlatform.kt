@@ -2,6 +2,7 @@ package com.samsonnjaji.nrc
 
 import com.samsonnjaji.nrc.data.platform.AppSettings
 import com.samsonnjaji.nrc.data.platform.DocumentStore
+import com.samsonnjaji.nrc.data.platform.NearbyRobot
 import com.samsonnjaji.nrc.data.platform.NrcPlatform
 
 class FakePlatform(override val initialSettings: AppSettings = CONNECTED_SETTINGS) : NrcPlatform {
@@ -9,6 +10,7 @@ class FakePlatform(override val initialSettings: AppSettings = CONNECTED_SETTING
     val exported = mutableMapOf<String, String>()
     var fileToOpen: String? = null
     var failWrites = false
+    override var searchNearby: (suspend () -> List<NearbyRobot>)? = { emptyList() }
 
     override val store = object : DocumentStore {
         override suspend fun list() = documents.keys.toList()

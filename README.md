@@ -8,19 +8,17 @@ It streams a robot's sensors and perception results live, records missions, and 
 
 ## Get started
 
-1. **Start a server.** It serves the web app too: [Run an NRC server](deploy/server/README.md), or [use free hosting](deploy/render/README.md).
-2. **Connect a robot.** On a ROS 2 robot, run the read-only gateway with the topics you have:
+**A robot on the same Wi-Fi.** No server and no internet needed.
 
-   ```bash
-   export NRC_API_TOKEN=...   # the token of your server
-   nrc-edge live --api-url https://nrc.example.org --robot-id rover-01 \
-     --odom-topic /odom --scan-topic /scan --battery-topic /battery_state
-   ```
+1. Install the app from the [releases page](https://github.com/samsonnjaji/neuromorphic-robot-console/releases/latest).
+2. Start the NRC program on the robot: `nrc-edge live --nearby` with its ROS 2 topics, or `nrc-edge nearby` without ROS 2.
+3. In the app, choose **Find robots on this Wi-Fi**, choose the robot and type the code it shows.
 
-   See the [gateway guide](services/edge-gateway/README.md). Any other program can publish through the [API](docs/api/README.md).
-3. **Open the app** in a browser at the server's address, or run the desktop or Android app and enter the address in Settings.
+**A robot anywhere.** The robot sends to [your own NRC server](deploy/render/README.md), and you open the server's address in a browser or enter it in the app.
 
-Ready-made apps are on the [releases page](https://github.com/samsonnjaji/neuromorphic-robot-console/releases). To build them yourself you need JDK 17:
+[Connect a robot](docs/CONNECT_A_ROBOT.md) has the commands to copy for both.
+
+To build the apps yourself you need JDK 17:
 
 | App | Command |
 | --- | --- |
@@ -36,7 +34,7 @@ Ready-made apps are on the [releases page](https://github.com/samsonnjaji/neurom
 - **Conditions:** label missions as clear, rain, fog, low light or dust, then compare measured detections, confidence, LiDAR returns, event rate and inference time.
 - **Experiments:** publish comparisons to a shared server and review past runs.
 - **Server:** experiment, run and recording lifecycle in PostgreSQL, checksum-verified uploads to S3-compatible storage, telemetry ingestion and WebSocket streams, protected by an access token.
-- **Edge gateway:** streams ROS 2 topics live, captures them to MCAP, and uploads recordings. Read-only.
+- **Edge gateway:** streams ROS 2 topics live to a server or to apps on the same Wi-Fi, captures them to MCAP, and uploads recordings. Read-only.
 
 Android, desktop and web share one Kotlin codebase, including the interface.
 
@@ -45,6 +43,8 @@ Android, desktop and web share one Kotlin codebase, including the interface.
 - NRC runs no perception models itself. It shows the results a robot reports.
 - Detection confidence is the model's own score, not accuracy against ground truth.
 - The gateway has been tested with real ROS 2 Jazzy messages and topics, not yet with a physical robot or sensor.
+- NRC finds only robots that run its program, over Wi-Fi or a wired network. It cannot detect other devices and does not use Bluetooth.
+- A direct connection on the same Wi-Fi needs the robot's code but is not encrypted. Use it on a network you trust.
 - Everyone with the server's access token has full access. There are no user accounts or roles yet.
 - Live telemetry fan-out is in memory, so run one API instance.
 
@@ -62,6 +62,7 @@ Android, desktop and web share one Kotlin codebase, including the interface.
 - [Condition comparison](docs/CONDITIONS.md)
 - [Telemetry protocol](docs/TELEMETRY_PROTOCOL.md)
 - [Safety model](docs/SAFETY_MODEL.md)
+- [Connect a robot](docs/CONNECT_A_ROBOT.md)
 - [Edge Gateway](docs/EDGE_GATEWAY.md)
 - [Run an NRC server](deploy/server/README.md)
 - [Releasing](docs/RELEASING.md)

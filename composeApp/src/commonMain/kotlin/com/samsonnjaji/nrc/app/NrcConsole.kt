@@ -1,7 +1,9 @@
 package com.samsonnjaji.nrc.app
 
 import com.samsonnjaji.nrc.data.platform.AppSettings
+import com.samsonnjaji.nrc.data.platform.NearbyRobot
 import com.samsonnjaji.nrc.data.platform.NrcApiClient
+import com.samsonnjaji.nrc.data.platform.NrcApiException
 import com.samsonnjaji.nrc.data.platform.NrcPlatform
 import com.samsonnjaji.nrc.data.platform.problem
 import com.samsonnjaji.nrc.data.telemetry.ApiTelemetrySource
@@ -154,6 +156,63 @@ class NrcConsole(
             if (api !== client) return@launch
             _state.update { it.copy(robots = RobotsState(error = result.exceptionOrNull()?.message, items = result.getOrNull())) }
         }
+    }
+
+    // endregion
+    // region Robots on this network
+
+    val canSearchNearby: Boolean get() = platform.searchNearby != null
+
+    fun searchNearby() {
+        val search = platform.searchNearby ?: return
+        if (_state.value.nearby.searching) return
+        _state.update { it.copy(nearby = it.nearby.copy(searching = true, error = null)) }
+        scope.launch {
+            val nearby = try {
+                NearbyState(items = search())
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                NearbyState(error = failure.message ?: "This network could not be searched.")
+            }
+            _state.update { it.copy(nearby = nearby) }
+        }
+    }
+
+    /** Checks the code with the robot before anything is saved, so a typing mistake costs nothing. */
+    fun watchNearby(robot: NearbyRobot, code: String) {
+        if (_state.value.nearby.pairing) return
+        val current = _state.value.settings
+        val settings = current.copy(
+            serverUrl = robot.url, robotId = robot.robotId, accessToken = code.filterNot(Char::isWhitespace),
+            server = current.server ?: current.takeIf { it.serverUrl.isNotEmpty() }
+        )
+        if (settings.accessToken.isEmpty() || problemWith(settings) != null) {
+            return _state.update { it.copy(nearby = it.nearby.copy(error = "Type the code as the robot shows it, for example ABCD-2345.")) }
+        }
+        _state.update { it.copy(nearby = it.nearby.copy(pairing = true, error = null)) }
+        scope.launch {
+            val client = NrcApiClient(settings.serverUrl, settings.accessToken)
+            val error = try {
+                client.robots()
+                null
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                if (failure is NrcApiException && failure.status == 401) "That is not the code of ${robot.robotId}. Check it on the robot."
+                else "${robot.robotId} did not answer. Check that it is still on this network, then search again."
+            } finally {
+                client.close()
+            }
+            _state.update { it.copy(nearby = it.nearby.copy(pairing = false, error = error)) }
+            if (error == null) applySettings(settings.copy(theme = _state.value.settings.theme))
+        }
+    }
+
+    /** Leaves the nearby robot for the server that was used before. */
+    fun returnToServer() {
+        val current = _state.value.settings
+        current.server?.let { applySettings(it.copy(theme = current.theme)) }
     }
 
     // endregion

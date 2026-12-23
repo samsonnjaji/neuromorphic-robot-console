@@ -4,6 +4,7 @@ import com.samsonnjaji.nrc.api.model.ExperimentRecord
 import com.samsonnjaji.nrc.api.model.ExperimentRunRecord
 import com.samsonnjaji.nrc.api.model.RobotStatusRecord
 import com.samsonnjaji.nrc.data.platform.AppSettings
+import com.samsonnjaji.nrc.data.platform.NearbyRobot
 import com.samsonnjaji.nrc.data.telemetry.StreamStats
 import com.samsonnjaji.nrc.domain.mission.LoadedMission
 import com.samsonnjaji.nrc.domain.mission.MissionHeader
@@ -41,6 +42,14 @@ data class RobotsState(
     val items: List<RobotStatusRecord>? = null
 )
 
+data class NearbyState(
+    val searching: Boolean = false,
+    val pairing: Boolean = false,
+    val error: String? = null,
+    /** Null until the first search ends. */
+    val items: List<NearbyRobot>? = null
+)
+
 data class ConsoleState(
     val settings: AppSettings,
     val link: LinkStatus = LinkStatus.CONNECTING,
@@ -55,6 +64,7 @@ data class ConsoleState(
     val comparing: Boolean = false,
     val experiments: ExperimentsState = ExperimentsState(),
     val robots: RobotsState = RobotsState(),
+    val nearby: NearbyState = NearbyState(),
     val notice: String? = null
 ) {
     /** What the console shows: the replay while one is open, otherwise live telemetry. */

@@ -7,12 +7,14 @@ import json
 import logging
 import os
 import sys
+import threading
 from pathlib import Path
 from typing import Sequence
 
 from .api_client import NrcApiClient, NrcApiError
 from .ingest import NrcMcapIngestor
 from .mcap_inspector import McapInspector, McapValidationError
+from .nearby import NearbyServer, pairing_code
 from .ros2_capture import (
     DEFAULT_MAX_CACHE_SIZE_BYTES,
     Ros2BagRecorder,
@@ -121,10 +123,14 @@ def build_parser() -> argparse.ArgumentParser:
     _add_ingest_options(capture_command)
 
     live_command = commands.add_parser(
-        "live", help="stream live telemetry from ROS 2 topics to the NRC server"
+        "live", help="stream live telemetry from ROS 2 topics to an NRC server, or to apps on the same Wi-Fi"
     )
-    live_command.add_argument(
+    destination = live_command.add_mutually_exclusive_group()
+    destination.add_argument(
         "--api-url", default=os.getenv("NRC_API_BASE_URL", "http://127.0.0.1:8080")
+    )
+    destination.add_argument(
+        "--nearby", action="store_true", help="share with NRC apps on the same network; needs no server"
     )
     live_command.add_argument("--robot-id", required=True)
     live_command.add_argument("--rate-hz", type=float, default=10.0, help="snapshots per second (default 10)")
@@ -136,7 +142,28 @@ def build_parser() -> argparse.ArgumentParser:
     )
     for source, (message_type, feeds) in TOPICS.items():
         live_command.add_argument(f"--{source}-topic", metavar="TOPIC", help=f"{feeds} ({message_type})")
+    commands.add_parser(
+        "nearby",
+        help="share robots without ROS 2 with NRC apps on the same network; your program posts their telemetry here",
+    )
     return parser
+
+
+def _share_nearby(robot_id: str | None = None) -> NearbyServer:
+    code = pairing_code()
+    server = NearbyServer(code, robot_id)
+    print(f"In the NRC app, choose Find robots on this Wi-Fi. Pairing code: {code}", flush=True)
+    return server
+
+
+def _run_nearby() -> int:
+    server = _share_nearby()
+    print(f"Post telemetry to http://127.0.0.1:{server.port}/api/v1/robots/ROBOT_ID/telemetry with that code as the token.", flush=True)
+    try:
+        threading.Event().wait()
+    except KeyboardInterrupt:
+        server.close()
+    return 0
 
 
 def _run_live(arguments: argparse.Namespace) -> int:
@@ -148,10 +175,11 @@ def _run_live(arguments: argparse.Namespace) -> int:
     options = Ros2LiveOptions(topics, arguments.rate_hz, arguments.scan_yaw_degrees)
     validate_live_options(options)
     logging.basicConfig(level=logging.INFO, format="nrc-edge: %(message)s")
-    run_live(
-        options,
-        TelemetryPublisher(arguments.api_url, arguments.robot_id, os.getenv("NRC_API_TOKEN") or None),
-    )
+    if arguments.nearby:
+        publisher = _share_nearby(arguments.robot_id)
+    else:
+        publisher = TelemetryPublisher(arguments.api_url, arguments.robot_id, os.getenv("NRC_API_TOKEN") or None)
+    run_live(options, publisher)
     return 0
 
 
@@ -235,6 +263,9 @@ def main(argv: Sequence[str] | None = None) -> int:
 
         if arguments.command == "live":
             return _run_live(arguments)
+
+        if arguments.command == "nearby":
+            return _run_nearby()
 
         if arguments.command == "ros2-capture":
             return _capture_ros2(arguments)

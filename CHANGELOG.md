@@ -1,14 +1,17 @@
 # Changelog
 
-## 1.1.2
+## 1.2.0
+
+### Added
+
+- **Robots on the same Wi-Fi.** The Android and desktop apps find robots that run `nrc-edge live --nearby` or `nrc-edge nearby`, and watch them after you type the robot's code. No server or internet is needed. The web app cannot search a network, so it points to the apps.
+- A guide for [connecting a robot](docs/CONNECT_A_ROBOT.md), with and without ROS 2.
+- Setup for a free server on Render with a Supabase database, and for the web app on Cloudflare.
 
 ### Changed
 
 - NRC now has its own license: anyone may use it, but only with a visible acknowledgement. Versions up to 1.1.1 stay under the MIT License.
-
-### Added
-
-- Setup for a free server on Render with a Supabase database, and for the web app on Cloudflare.
+- The apps accept plain `http://` for private network addresses, such as `http://192.168.1.7:8791`. Every other address still needs `https://`.
 
 ### Fixed
 
