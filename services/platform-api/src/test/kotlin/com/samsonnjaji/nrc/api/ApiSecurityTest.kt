@@ -52,6 +52,22 @@ class ApiSecurityTest {
     }
 
     @Test
+    fun plainHttpThroughAProxyMovesToHttps() = testApplication {
+        application { module(apiToken = token) }
+        val browser = createClient { followRedirects = false }
+        suspend fun via(scheme: String?) = browser.get("/api/v1/health?a=1") {
+            header(HttpHeaders.Host, "nrc.example.org")
+            scheme?.let { header(HttpHeaders.XForwardedProto, it) }
+        }
+        val plain = via("http")
+        assertEquals(HttpStatusCode.PermanentRedirect, plain.status)
+        assertEquals("https://nrc.example.org/api/v1/health?a=1", plain.headers[HttpHeaders.Location])
+        assertEquals("max-age=31536000", via("https").headers[HttpHeaders.StrictTransportSecurity])
+        // No proxy: a server on this machine or a health check keeps plain http.
+        assertEquals(HttpStatusCode.OK, via(null).status)
+    }
+
+    @Test
     fun rebindingADomainToThisMachineIsRejectedWithoutAToken() = testApplication {
         application { module() }
         suspend fun via(host: String) = client.get("/api/v1/robots") { header(HttpHeaders.Host, host) }.status

@@ -9,6 +9,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
@@ -97,12 +98,13 @@ private fun nrcType(): Typography {
 }
 
 @Composable
-fun NrcTheme(choice: ThemeChoice, content: @Composable () -> Unit) {
+fun NrcTheme(choice: ThemeChoice, onShown: (dark: Boolean) -> Unit = {}, content: @Composable () -> Unit) {
     val dark = when (choice) {
         ThemeChoice.SYSTEM -> isSystemInDarkTheme()
         ThemeChoice.DARK -> true
         ThemeChoice.LIGHT -> false
     }
+    LaunchedEffect(dark) { onShown(dark) }
     val c = if (dark) Dark else Light
     val scheme = (if (dark) darkColorScheme() else lightColorScheme()).copy(
         primary = c.accent, onPrimary = c.onAccent, primaryContainer = c.raised, onPrimaryContainer = c.ink,

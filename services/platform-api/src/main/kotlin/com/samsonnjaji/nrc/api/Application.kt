@@ -41,6 +41,8 @@ import com.samsonnjaji.nrc.domain.transport.TelemetryStreamGuard
 import com.samsonnjaji.nrc.domain.transport.SensorObservationEnvelope
 import com.samsonnjaji.nrc.domain.transport.SensorObservationStreamGuard
 import com.samsonnjaji.nrc.domain.transport.SensorObservationValidation
+import io.ktor.http.CacheControl
+import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.serialization.kotlinx.json.json
@@ -55,6 +57,9 @@ import io.ktor.server.plugins.bodylimit.RequestBodyLimit
 import io.ktor.server.plugins.callid.CallId
 import io.ktor.server.plugins.callid.callIdMdc
 import io.ktor.server.plugins.calllogging.CallLogging
+import io.ktor.server.plugins.compression.Compression
+import io.ktor.server.plugins.compression.gzip
+import io.ktor.server.plugins.compression.matchContentType
 import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.server.plugins.statuspages.StatusPages
 import io.ktor.server.request.path
@@ -136,6 +141,13 @@ fun Application.module(
     install(ContentNegotiation) {
         json(jsonFormat)
     }
+    requireHttpsBehindProxy()
+    if (webClientDirectory != null) {
+        // Only the web app's files: they are 13 MB uncompressed. API responses stay as they are.
+        install(Compression) {
+            gzip { matchContentType(ContentType.Application.Wasm, ContentType.Application.JavaScript, ContentType.Text.JavaScript) }
+        }
+    }
     install(WebSockets) {
         pingPeriod = 20.seconds
         timeout = 20.seconds
@@ -148,7 +160,12 @@ fun Application.module(
 
     routing {
         if (webClientDirectory != null) {
-            staticFiles("/", webClientDirectory)
+            staticFiles("/", webClientDirectory) {
+                // The build puts a content hash in every .wasm name, so a cached copy can never be out of date.
+                cacheControl { file ->
+                    if (file.extension == "wasm") listOf(CacheControl.MaxAge(31_536_000, visibility = CacheControl.Visibility.Public)) else emptyList()
+                }
+            }
         }
 
         route("/api/$API_VERSION") {

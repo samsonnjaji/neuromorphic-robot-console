@@ -17,5 +17,5 @@ fun App(platform: NrcPlatform) {
     val console = remember { NrcConsole(scope, platform) }
     LaunchedEffect(console) { console.start() }
     val state by console.state.collectAsState()
-    NrcTheme(state.settings.theme) { ConsoleShell(state, console) }
+    NrcTheme(state.settings.theme, platform::onThemeShown) { ConsoleShell(state, console) }
 }

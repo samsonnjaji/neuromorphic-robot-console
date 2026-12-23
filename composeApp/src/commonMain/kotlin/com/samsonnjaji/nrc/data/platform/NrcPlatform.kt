@@ -18,6 +18,9 @@ interface NrcPlatform {
     /** The page origin when running in a browser. */
     val servedFrom: String? get() = null
 
+    /** The app theme can differ from the device theme, so system icons drawn over the app must follow it. */
+    fun onThemeShown(dark: Boolean) = Unit
+
     /** Lets the user choose where to save. Returns false when they cancel. */
     suspend fun saveFile(fileName: String, mimeType: String, text: String): Boolean
 
