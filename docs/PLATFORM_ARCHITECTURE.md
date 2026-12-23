@@ -1,7 +1,7 @@
 # NRC Platform Architecture
 
 **Status:** Target architecture, accepted and being implemented in validated stages  
-**Current baseline:** Kotlin Multiplatform core, Android/desktop simulator clients, Ktor API MVP, PostgreSQL experiment/run/recording/artifact metadata, S3-compatible artifact upload with background cleanup, validated local desktop relay, Python offline MCAP inspection/ingestion v1 with provenance v2 (PRs #16–#17 merged), and bounded sensor-observation REST/WebSocket fan-out (PR #18 merged; CI Run #243 passed)  
+**Current baseline (1.0.0):** Kotlin Multiplatform core; Android, desktop and web clients; Ktor API with PostgreSQL and S3-compatible storage; Python edge gateway with live ROS 2 streaming, ROS 2 capture and MCAP ingestion  
 **Architecture principle:** one shared robotics intelligence and experiment model, multiple clients and deployment modes.
 
 ## 1. Product boundary
@@ -14,7 +14,7 @@ NRC is not a replacement for ROS 2, robot firmware, Foxglove, CARLA, Isaac Sim o
 
 ```text
      ANDROID CLIENT       DESKTOP CLIENT       WEB CLIENT
-     Compose/Kotlin       Compose/Kotlin       Web/TypeScript
+     Compose/Kotlin       Compose/Kotlin       Compose/Wasm
              \                 |                  /
               \                |                 /
                +---------------+----------------+
@@ -70,11 +70,11 @@ Rules:
 - No database or cloud-vendor dependency in domain logic.
 - No UI dependency in the core module.
 - Keep source timestamps, sequence IDs, model identity and dataset provenance.
-- Separate measured values from synthetic or estimated values.
+- Report only measured values. Leave out what was not measured.
 
-**Current state:** `core/nrc-core` contains shared telemetry/domain models, stream validation, safety-envelope logic, mission recording, robustness evaluation and transport interfaces. It has no Compose, database, network-client or ROS 2 dependency. Core JVM tests pass in CI.
+**Current state:** `core/nrc-core` contains shared telemetry/domain models, stream validation, alerts, mission recording and condition reports. It has no Compose, database, network-client or ROS 2 dependency. Core JVM tests pass in CI.
 
-The existing `composeApp` remains the Compose presentation/application module and currently contains the demo telemetry source and dashboard wiring.
+`composeApp` is the Compose presentation module with the API telemetry source.
 
 ### B. NRC Platform API — shared backend
 
@@ -90,7 +90,7 @@ The existing `composeApp` remains the Compose presentation/application module an
 - `POST /api/v1/robots/{robotId}/observations` for bounded decoded sensor observations.
 - `WS /api/v1/robots/{robotId}/observations/stream` for separate sensor-observation fan-out.
 - Typed request validation, sequence validation and structured error responses.
-- In-memory repository for tests and no-database development.
+- In-memory repositories for tests only; the server requires PostgreSQL.
 - PostgreSQL repositories for durable experiment definitions, experiment runs, recording-session metadata and artifact metadata, using HikariCP and Flyway migrations.
 - S3-compatible artifact storage adapter using the AWS SDK v2; RustFS is the local object-store service.
 - Presigned single-PUT and multipart uploads for finalized recording sessions, with server-side size and SHA-256 verification and verified-only download URLs.
@@ -104,27 +104,27 @@ The clients must not connect directly to databases or inference workers.
 
 Sensor-observation fan-out is bounded and in-memory only; it is not a durable per-sample history. Raw/high-bandwidth recordings remain in MCAP/object storage.
 
-**Not implemented yet:** live ROS 2 subscriptions/decoders, user/device authentication, organisation/tenant isolation, audit events, PostgreSQL-backed telemetry history, retention policies for verified artifacts, rate limits and production deployment hardening. Do not expose this unauthenticated MVP to a public network.
+**Not implemented yet:** user accounts and per-device credentials (there is one shared access token), organisation/tenant isolation, audit events, PostgreSQL-backed telemetry history, retention policies for verified artifacts and rate limits.
 
 ### C. NRC Edge Gateway — robot connectivity
 
-**Current implementation:** a separate Python package at `services/edge-gateway` provides offline MCAP inspection, provenance indexing, experiment/recording registration and verified artifact upload. **Planned extension:** a live read-only ROS 2 process, initially Python unless driver/runtime requirements justify another implementation.
+**Current implementation:** a separate Python package at `services/edge-gateway` streams ROS 2 topics live, captures them to MCAP, and inspects and uploads recordings with provenance.
 
-Implemented in MCAP ingestion v1:
+Implemented for recordings:
 - Validate MCAP framing and index channels, topics, message encodings and available schema metadata.
 - Preserve source publish timestamps and recorder log timestamps separately in nanoseconds.
 - Preserve per-channel message counts and sequence ranges.
 - Compute streaming SHA-256 and upload the untouched MCAP plus a versioned provenance manifest with explicit physical/simulated/dataset/unknown origin.
 - Register the recording through the existing experiment, recording-session and artifact APIs.
 
-Planned live-gateway responsibilities:
+Implemented for live telemetry:
 - Subscribe only to explicitly configured ROS 2 sensor and state topics.
-- Decode selected message types and normalize timestamps, frame IDs, units and source metadata without silent substitutions.
-- Publish compact, read-only telemetry to NRC.
-- Add bounded buffering, explicit backpressure/drop metrics and reconnect behavior.
-- Report device identity, connection state and software version.
+- Decode selected message types and leave out values that are missing or stale.
+- Publish compact, read-only telemetry to NRC and reconnect after a failure.
 
-Planned integrations include ROS 2, ROS bag, event cameras, LiDAR, RGB cameras, radar and IMU. MCAP payload decoding and live ROS 2 subscriptions are not implemented in v1. The gateway is read-only; motion commands and remote actuation are explicitly outside the initial release.
+Planned: frame transforms (TF), drop metrics and reporting the gateway version.
+
+Planned integrations include ROS bag, RGB cameras and radar. The gateway is read-only; motion commands and remote actuation are explicitly outside the initial release.
 
 ### D. NRC Inference Runtime — model execution
 
@@ -147,7 +147,7 @@ Potential runtimes: PyTorch, ONNX Runtime, SNN frameworks and hardware-specific 
 | Desktop | Robotics engineers and researchers | Sensor visualisation, replay, analysis, configuration |
 | Web | Labs, teams and administrators | Collaboration, experiment registry, reports, access management |
 
-Android and desktop currently share a Kotlin Multiplatform Compose codebase. The web client is a planned client of the same versioned API. It will not have a separate backend or a second source of experiment truth.
+All three clients share one Kotlin Multiplatform Compose codebase and the same versioned API.
 
 ## 4. Data and storage architecture
 
@@ -158,7 +158,7 @@ Android and desktop currently share a Kotlin Multiplatform Compose codebase. The
 
 Do not place high-volume raw event-camera streams into ordinary relational rows or push unbounded event payloads through a dashboard WebSocket. Use recording/chunk upload and object storage for large artifacts; stream compact telemetry summaries or bounded windows.
 
-The current local development setup starts PostgreSQL with Docker Compose. API migration runs automatically at startup when `NRC_DATABASE_URL` is configured.
+The current local development setup starts PostgreSQL with Docker Compose. The API applies its migrations at startup.
 
 ## 5. API and integration boundaries
 
@@ -205,7 +205,7 @@ Robot registry, authenticated users/organisations, model registry, dataset regis
 
 ### Versioned contracts
 
-The v1 telemetry envelope and experiment manifest are stored under `schemas/`. Positive and negative fixtures are checked by `scripts/validate_schemas.py` in GitHub Actions. The Ktor API also decodes the typed Kotlin serialization envelope and applies stream/schema-version/sequence checks. The JSON Schema documents remain the cross-language wire-contract reference.
+The v1 telemetry envelope and the recording manifests are stored under `schemas/`. Positive and negative fixtures are checked by `scripts/validate_schemas.py` in GitHub Actions. The Ktor API also decodes the typed Kotlin serialization envelope and applies stream/schema-version/sequence checks. The JSON Schema documents remain the cross-language wire-contract reference.
 
 ## 6. Deployment modes
 
@@ -239,15 +239,14 @@ Any future control capability requires a separate threat model, authenticated co
 ```text
 neuromorphic-robot-console/
 ├── core/nrc-core/                 # Kotlin Multiplatform domain/experiment SDK
-├── composeApp/                    # Existing shared Compose presentation + desktop
-├── androidApp/                    # Existing Android application shell
+├── composeApp/                    # Shared Compose interface, desktop and web apps
+├── androidApp/                    # Android application shell
 ├── services/platform-api/         # Ktor API + PostgreSQL repository
-├── deploy/local/                  # Local PostgreSQL + RustFS Compose setup
+├── services/edge-gateway/         # Read-only ROS 2 and MCAP gateway
+├── deploy/                        # Server, robot gateway and local development setup
 ├── schemas/                       # Versioned JSON contracts and fixtures
 ├── scripts/                       # Schema validation
-├── clients/web/                   # Browser client (planned)
 ├── services/inference-runtime/    # Python model execution workers (planned)
-├── edge/ros2-gateway/              # Read-only ROS 2 adapter (planned)
 └── docs/                           # Architecture, ADRs, roadmap and handoff
 ```
 
@@ -256,7 +255,7 @@ neuromorphic-robot-console/
 1. Android and desktop builds remain green.
 2. Domain and experiment tests run without physical robot hardware.
 3. API schemas are versioned and validated.
-4. Simulation data is visibly distinguished from measured data.
+4. Values that were not measured are never shown as if they were.
 5. Experiments retain dataset, source, model, configuration and software provenance.
 6. Large recordings are handled as files/chunks, not unbounded UI messages.
 7. No actuation path exists in the initial release.
@@ -269,22 +268,21 @@ neuromorphic-robot-console/
 | Capability | Status |
 |---|---|
 | Independent Kotlin Multiplatform `nrc-core` module | Implemented |
-| Android/desktop Compose clients | Implemented foundation |
-| Simulator, sensor views and mission replay | Implemented |
-| Synthetic Environment Robustness Lab | Implemented |
-| In-memory experiment provenance manifest | Implemented |
-| Telemetry and manifest JSON schemas + CI fixtures | Implemented |
+| Android, desktop and web clients | Implemented |
+| Live sensor views, missions and replay | Implemented |
+| Condition comparison from labelled missions | Implemented |
+| Telemetry and recording JSON schemas + CI fixtures | Implemented |
 | Ktor API health/experiment/telemetry routes | Implemented MVP |
 | PostgreSQL experiment/run/recording metadata repositories + Flyway migrations | Implemented; CI verified |
 | Experiment-run lifecycle API and state validation | Implemented; CI verified |
 | Recording-session metadata lifecycle API | Implemented; CI verified |
 | Local PostgreSQL Docker Compose setup | Implemented |
-| Authentication and organisation access controls | Planned |
-| S3-compatible recording storage | Implemented; CI verified, local smoke test pending |
-| Offline MCAP inspection and verified artifact ingestion | Implemented; CI Run #116 passed; local gateway-to-API/RustFS smoke test pending |
-| Live ROS 2 subscriptions and message decoding | Planned |
+| Shared access token | Implemented |
+| User accounts and organisation access controls | Planned |
+| S3-compatible recording storage | Implemented; CI verified |
+| Offline MCAP inspection and verified artifact ingestion | Implemented |
+| Live ROS 2 streaming | Implemented; tested with ROS 2 Jazzy, not yet on a physical robot |
 | Python inference workers | Planned |
-| Web client | Planned |
 | Real dataset evaluation and measured model comparisons | Planned |
 | Cloud/hybrid deployment | Planned |
 

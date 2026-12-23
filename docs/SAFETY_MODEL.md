@@ -1,28 +1,23 @@
-# NRC Safety Model
+# NRC safety model
 
-## Safety boundary
+NRC is an observability tool. It is not a safety-rated controller and must never be the only thing preventing hazardous motion.
 
-NRC is an operator interface and observability tool. It is not a safety-rated controller and must never be the sole mechanism preventing hazardous motion.
+## Current guarantees
 
-## MVP rules
+- NRC has no command path. The apps, server and edge gateway contain no code that sends motion or stop commands to a robot.
+- The edge gateway only subscribes to the ROS 2 topics you name. It creates no publishers or services of its own.
+- The emergency-stop state is shown as the robot reports it. NRC cannot set or release it.
+- A value that a robot stops reporting disappears from the live view instead of repeating the last reading, and a stream that goes silent is marked as stale.
+- Replay shows recorded telemetry only.
 
-- The first version uses simulated telemetry and simulated commands only.
-- The demo speed target is limited to 0.50 m/s in shared application logic.
-- Emergency-stop state forces the requested target speed to zero.
-- Non-finite and negative speed commands are rejected as zero.
-- The UI must clearly indicate when it is in simulation mode.
-- Mission replay is read-only: it replays recorded telemetry and does not transmit robot commands.
+## Before any physical command is ever added
 
-## Physical robot integration requirements
-
-Before enabling hardware commands:
-
-1. Enforce speed and acceleration limits on the robot/controller, not only in the UI.
+1. Enforce speed and acceleration limits on the robot controller, not only in an interface.
 2. Require an authenticated and authorised command channel.
-3. Use command sequence numbers, timestamps and expiry/timeout handling.
+3. Use command sequence numbers, timestamps and expiry.
 4. Implement a robot-side watchdog that stops motion when commands expire.
-5. Preserve a physical emergency-stop circuit independent of NRC and network connectivity.
+5. Preserve a physical emergency-stop circuit that does not depend on NRC or the network.
 6. Reject stale, malformed, out-of-range or replayed commands.
-7. Log command intent, acceptance/rejection and resulting robot state.
+7. Log command intent, acceptance or rejection, and the resulting robot state.
 8. Test loss of network, process crash, low battery and sensor failure before field operation.
-9. Require an explicit operator mode transition before a hardware transport can accept motion commands.
+9. Require an explicit operator mode transition before a transport can accept motion commands.

@@ -89,4 +89,4 @@ NRC must measure, rather than assume:
 - NVIDIA Isaac Sim: https://developer.nvidia.com/isaac/sim/
 - NeuroBench paper, Nature Communications (2025): https://www.nature.com/articles/s41467-025-56739-4
 
-The first release should be transparent about simulated versus measured data and should never imply safety certification.
+Every release must be transparent about what was measured and must never imply safety certification.

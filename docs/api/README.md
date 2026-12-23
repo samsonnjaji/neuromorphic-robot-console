@@ -76,7 +76,9 @@ The API does not proxy the upload body. Clients upload directly to object storag
 
 Accepted snapshots are broadcast as JSON `TelemetryEnvelope` messages. Sensor observations are broadcast separately as JSON `SensorObservationEnvelope` messages. Both hubs use bounded in-memory buffers and are not durable recording services. Use MCAP/object-storage artifacts for long-running or high-bandwidth raw sensor data.
 
-## Development security boundary
+A robot sends only the values it measures; see the [telemetry protocol](../TELEMETRY_PROTOCOL.md).
+
+## Security boundary
 
 Set `NRC_API_TOKEN` to require a token on every operation except `/health` and `/ready`. The API refuses to start on a non-loopback address without one. Send it as `Authorization: Bearer <token>`. Browsers cannot set that header on a WebSocket, so there the token is offered as the subprotocol `nrc.token.<token>`.
 

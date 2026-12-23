@@ -20,8 +20,6 @@ For Android builds, install Android SDK Platform 37.0 and Build Tools 37.0.0. Th
 
 See the feature list and limits in the [README](README.md), and [CHANGELOG.md](CHANGELOG.md) for what is new.
 
-The robustness profiles are illustrative software perturbations. They are not calibrated weather physics, measured model accuracy or safety certification. NRC sends no motion commands to hardware.
-
 ## 3. Run on your PC
 
 The repository includes Gradle bootstrap scripts that download Gradle 9.7.0 and verify its SHA-256 checksum before use.
@@ -42,13 +40,15 @@ macOS / Linux:
 ./scripts/gradle.sh :androidApp:assembleDebug
 ```
 
+The app opens on Live and asks for a server. [Start one](deploy/server/README.md), then connect a robot with the [edge gateway](services/edge-gateway/README.md).
+
 ## 4. Next engineering milestones
 
-1. Validate the condition profiles against real adverse-weather and event-vision recordings.
-2. Capture one real sensor recording through the ROS 2 gateway, then decode selected topics into the live view.
+1. Stream one physical robot through `nrc-edge live` and record it in at least two conditions.
+2. Add labelled ground truth, so that accuracy can be measured and not only confidence.
 3. Run conventional and spiking models on identical labelled inputs in a separate inference worker.
 4. Add user accounts, roles and per-device credentials to the server.
 
 ## Safety
 
-The drive controls act only on the simulator. Their speed limit is not a certified safety system. Any physical robot must enforce independent speed limits, watchdogs, command validation and an emergency-stop circuit on the robot/controller side.
+NRC never sends commands to a robot. Every physical robot must enforce its own speed limits, watchdogs and an emergency-stop circuit.
