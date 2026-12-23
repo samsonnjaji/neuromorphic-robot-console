@@ -9,6 +9,7 @@
 ### Fixed
 
 - `nrc-edge` could not upload recordings to a server behind Cloudflare, which refuses the default name of Python's web client.
+- Opening the web app on Cloudflare during an update could leave a browser on "Loading NRC" for good.
 
 ## 1.2.0
 
