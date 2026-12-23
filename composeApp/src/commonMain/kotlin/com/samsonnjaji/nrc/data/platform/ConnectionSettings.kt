@@ -12,7 +12,7 @@ data class AppSettings(
     /** Empty until the operator chooses a robot. */
     val robotId: String = "",
     val accessToken: String = "",
-    val theme: ThemeChoice = ThemeChoice.SYSTEM
+    val theme: ThemeChoice = ThemeChoice.DARK
 )
 
 private val LOCAL_HOSTS = setOf("localhost", "127.0.0.1", "[::1]", "10.0.2.2")

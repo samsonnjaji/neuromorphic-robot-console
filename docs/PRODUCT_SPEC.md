@@ -30,7 +30,7 @@ Robotics teams often have separate tools for sensor visualization, simulation, m
 
 ## Current release
 
-Version 1.0.0 covers steps 1 to 3 and 7 of the core workflow for live robots and recorded missions. The feature list is in the [README](../README.md).
+Version 1.1.0 covers steps 1 to 3 and 7 of the core workflow for live robots and recorded missions. The feature list is in the [README](../README.md).
 
 **Limitation:** detection confidence is the model's own score, not accuracy. Steps 4 to 6 need an inference runtime and labelled data, which do not exist yet.
 

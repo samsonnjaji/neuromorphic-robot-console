@@ -23,6 +23,10 @@ val ConditionsIcon = icon("Conditions", "M7 15a4 4 0 0 1 0-8 5.5 5.5 0 0 1 10.5 
 val MissionsIcon = icon("Missions", "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM10 8.500v7l6-3.500Z")
 val ExperimentsIcon = icon("Experiments", "M4 20V4M4 20h16M8 16v-4M12 16V8M16 16v-6")
 val SettingsIcon = icon("Settings", "M4 7h8M18 7h2M15 4v6M4 17h2M12 17h8M9 14v6")
+val ChevronIcon = icon("Choose", "M7 10l5 5 5-5")
+val RecordIcon = icon("Record", "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16ZM12 9.500a2.500 2.500 0 1 0 0 5 2.500 2.500 0 0 0 0-5Z")
+val MoreIcon = icon("More", "M4.500 12a.5 .5 0 1 0 1 0a.5 .5 0 1 0-1 0M11.500 12a.5 .5 0 1 0 1 0a.5 .5 0 1 0-1 0M18.500 12a.5 .5 0 1 0 1 0a.5 .5 0 1 0-1 0")
+val CheckIcon = icon("Chosen", "M5 12.500l4.500 4.500L19 7.500")
 
 /** A disc moving right, as an event camera sees it: ON events on the leading edge, OFF events behind. */
 object NrcLogo : Painter() {

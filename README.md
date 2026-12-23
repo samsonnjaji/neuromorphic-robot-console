@@ -20,7 +20,7 @@ It streams a robot's sensors and perception results live, records missions, and 
    See the [gateway guide](services/edge-gateway/README.md). Any other program can publish through the [API](docs/api/README.md).
 3. **Open the app** in a browser at the server's address, or run the desktop or Android app and enter the address in Settings.
 
-To build the apps you need JDK 17:
+Ready-made apps are on the [releases page](https://github.com/samsonnjaji/neuromorphic-robot-console/releases). To build them yourself you need JDK 17:
 
 | App | Command |
 | --- | --- |
