@@ -17,6 +17,8 @@ kotlin {
         compilerOptions {
             jvmTarget.set(JvmTarget.JVM_17)
         }
+        // Packs the bundled font into the Android app.
+        androidResources { enable = true }
     }
 
     jvm()
@@ -56,6 +58,8 @@ kotlin {
         }
     }
 }
+
+compose.resources { packageOfResClass = "com.samsonnjaji.nrc.resources" }
 
 compose.desktop {
     application {

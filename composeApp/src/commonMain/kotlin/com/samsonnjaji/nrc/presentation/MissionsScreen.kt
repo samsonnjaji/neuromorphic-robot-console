@@ -1,11 +1,17 @@
 package com.samsonnjaji.nrc.presentation
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -15,6 +21,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.samsonnjaji.nrc.app.ConsoleState
 import com.samsonnjaji.nrc.app.NrcConsole
@@ -24,38 +33,23 @@ import com.samsonnjaji.nrc.app.formatDuration
 import com.samsonnjaji.nrc.domain.mission.MissionHeader
 import com.samsonnjaji.nrc.domain.robustness.EnvironmentScenario
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun MissionsScreen(state: ConsoleState, console: NrcConsole, showReplay: () -> Unit) {
+fun MissionsScreen(state: ConsoleState, console: NrcConsole, wide: Boolean, showReplay: () -> Unit) {
     var deleting by remember { mutableStateOf<MissionHeader?>(null) }
 
-    PageTitle("Missions", "Recordings stay on this device. Replay one, label the conditions it was made in, or export it to share.")
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (state.recording == null) PrimaryButton("Record a mission", console::startRecording, enabled = state.liveFrames.isNotEmpty())
-        else PrimaryButton("Stop and save", console::stopRecording)
+    PageTitle("Missions", "Recordings stay on this device. Label each one with its conditions to compare them.", wide) {
         SecondaryButton("Import a file", console::importMission)
     }
 
-    state.player?.let { PlayerSummary(it) }
+    state.player?.let { PlayerSummary(it, wide) }
 
     if (state.missions.isEmpty()) {
-        Panel("No missions yet") { Quiet("Record a few seconds of telemetry and the mission will appear here.") }
-    }
-    state.missions.forEach { mission ->
-        Panel(mission.name, aside = formatDuration(mission.durationMs)) {
-            Quiet("${mission.source}. Robot ${mission.robotId}, ${mission.frameCount} frames.")
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp), itemVerticalAlignment = Alignment.CenterVertically) {
-                Quiet("Recorded in")
-                EnvironmentScenario.entries.forEach { condition ->
-                    val chosen = mission.condition == condition
-                    FilterChip(chosen, { console.labelMission(mission.id, if (chosen) null else condition) }, { Text(condition.displayName) })
-                }
-            }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                PrimaryButton("Replay", { console.openMission(mission.id); showReplay() })
-                SecondaryButton("Export mission", { console.exportMission(mission, asCsv = false) })
-                SecondaryButton("Export CSV", { console.exportMission(mission, asCsv = true) })
-                SecondaryButton("Delete", { deleting = mission })
+        Panel("No missions yet") { Quiet("Press Record while a robot is live, then stop. The mission appears here.") }
+    } else {
+        Panel(null) {
+            state.missions.forEachIndexed { index, mission ->
+                if (index > 0) HorizontalDivider(color = colors.line)
+                MissionRow(mission, console, wide, { console.openMission(mission.id); showReplay() }) { deleting = mission }
             }
         }
     }
@@ -72,7 +66,58 @@ fun MissionsScreen(state: ConsoleState, console: NrcConsole, showReplay: () -> U
 }
 
 @Composable
-private fun PlayerSummary(player: Player) {
+private fun MissionRow(mission: MissionHeader, console: NrcConsole, wide: Boolean, replay: () -> Unit, delete: () -> Unit) {
+    val words: @Composable (Modifier) -> Unit = { modifier ->
+        Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(mission.name, style = MaterialTheme.typography.titleMedium)
+            Quiet("${formatDuration(mission.durationMs)} long, ${mission.frameCount} frames from ${mission.robotId}. ${mission.source}.")
+        }
+    }
+    val actions: @Composable () -> Unit = {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            ConditionMenu(mission, console)
+            SecondaryButton("Replay", replay)
+            Menu({ open -> IconButton(open) { Icon(MoreIcon, "More actions for ${mission.name}", tint = colors.ink) } }) { close ->
+                DropdownMenuItem({ Text("Export mission") }, { close(); console.exportMission(mission, asCsv = false) })
+                DropdownMenuItem({ Text("Export CSV") }, { close(); console.exportMission(mission, asCsv = true) })
+                DropdownMenuItem({ Text("Delete", color = colors.fault) }, { close(); delete() })
+            }
+        }
+    }
+    if (wide) {
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) { words(Modifier.weight(1f)); actions() }
+    } else {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { words(Modifier); actions() }
+    }
+}
+
+/** The weather or light a mission was recorded in; the comparison groups missions by it. */
+@Composable
+private fun ConditionMenu(mission: MissionHeader, console: NrcConsole) {
+    val current = mission.condition
+    Menu({ open -> SecondaryButton(current?.displayName ?: "Add a label", open, icon = ChevronIcon) }) { close ->
+        EnvironmentScenario.entries.forEach { condition ->
+            DropdownMenuItem(
+                { Text(condition.displayName) }, { close(); console.labelMission(mission.id, condition) },
+                Modifier.semantics { selected = condition == current },
+                trailingIcon = { if (condition == current) Icon(CheckIcon, null) }
+            )
+        }
+        if (current != null) DropdownMenuItem({ Text("Remove the label") }, { close(); console.labelMission(mission.id, null) })
+    }
+}
+
+@Composable
+private fun Menu(anchor: @Composable (open: () -> Unit) -> Unit, items: @Composable (close: () -> Unit) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        anchor { open = true }
+        DropdownMenu(open, { open = false }, containerColor = colors.panel, border = BorderStroke(1.dp, colors.line)) { items { open = false } }
+    }
+}
+
+@Composable
+private fun PlayerSummary(player: Player, wide: Boolean) {
     val summary = player.summary ?: return
     Panel("Summary of ${player.mission.header.name}") {
         if (player.mission.truncated) {
@@ -81,16 +126,17 @@ private fun PlayerSummary(player: Player) {
                 style = MaterialTheme.typography.bodyMedium
             )
         }
-        Column {
-            Reading("Distance", summary.distanceMeters.shown { "${it.fixed(2)} m" })
-            Reading("Mean speed", summary.meanSpeedMps.shown { "${it.fixed(2)} m/s" })
-            Reading("Top speed", summary.maxSpeedMps.shown { "${it.fixed(2)} m/s" })
-            Reading("Inference, mean", summary.meanLatencyMs.shown { "${it.fixed(1)} ms" })
-            Reading("Inference, 95th percentile", summary.p95LatencyMs.shown { "${it.fixed(1)} ms" })
-            Reading("Lowest battery", summary.minBatteryPercent.shown { "$it%" })
-            Reading("Emergency stops", summary.emergencyStops.shown { "$it" })
-        }
+        MetricGrid(
+            listOf(
+                Metric("Distance", summary.distanceMeters?.fixed(2), "m"),
+                Metric("Mean speed", summary.meanSpeedMps?.fixed(2), "m/s"),
+                Metric("Top speed", summary.maxSpeedMps?.fixed(2), "m/s"),
+                Metric("Lowest battery", summary.minBatteryPercent?.toString(), "%"),
+                Metric("Mean inference", summary.meanLatencyMs?.fixed(1), "ms"),
+                Metric("Slowest 5% from", summary.p95LatencyMs?.fixed(1), "ms"),
+                Metric("Emergency stops", summary.emergencyStops?.toString())
+            ),
+            if (wide) 4 else 2
+        )
     }
 }
-
-private fun <T : Any> T?.shown(format: (T) -> String): String = this?.let(format) ?: "Not reported"

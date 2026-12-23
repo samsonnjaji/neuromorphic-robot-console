@@ -1,16 +1,20 @@
 package com.samsonnjaji.nrc.presentation
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -22,11 +26,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -43,11 +48,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -82,77 +88,92 @@ fun ConsoleShell(state: ConsoleState, console: NrcConsole, startScreen: Screen =
             Row(Modifier.fillMaxSize()) {
                 if (wide) SideNavigation(screen) { screen = it }
                 Column(Modifier.weight(1f).fillMaxHeight()) {
-                    StatusBar(state, console, wide)
+                    StatusBar(state, console, screen, wide) { screen = Screen.SETTINGS }
                     state.player?.let { ReplayBar(it, console, wide) }
                     // Each screen keeps its own scroll position from the top.
                     key(screen) {
                         Box(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), Alignment.TopCenter) {
+                            val side = if (wide) 32.dp else 16.dp
                             Column(
-                                Modifier.fillMaxWidth().widthIn(max = 1480.dp).padding(horizontal = if (wide) 24.dp else 12.dp, vertical = 16.dp),
+                                Modifier.fillMaxWidth().widthIn(max = 1480.dp)
+                                    .padding(start = side, end = side, top = 8.dp, bottom = if (wide) 32.dp else 120.dp),
                                 verticalArrangement = Arrangement.spacedBy(PanelGap)
                             ) {
                                 when (screen) {
-                                    Screen.LIVE -> LiveScreen(state, console) { screen = Screen.SETTINGS }
-                                    Screen.CONDITIONS -> ConditionsScreen(state, console) { screen = Screen.MISSIONS }
-                                    Screen.MISSIONS -> MissionsScreen(state, console) { screen = Screen.LIVE }
-                                    Screen.EXPERIMENTS -> ExperimentsScreen(state, console) { screen = Screen.SETTINGS }
-                                    Screen.SETTINGS -> SettingsScreen(state, console)
+                                    Screen.LIVE -> LiveScreen(state, console, wide) { screen = Screen.SETTINGS }
+                                    Screen.CONDITIONS -> ConditionsScreen(state, console, wide) { screen = Screen.MISSIONS }
+                                    Screen.MISSIONS -> MissionsScreen(state, console, wide) { screen = Screen.LIVE }
+                                    Screen.EXPERIMENTS -> ExperimentsScreen(state, console, wide) { screen = Screen.SETTINGS }
+                                    Screen.SETTINGS -> SettingsScreen(state, console, wide)
                                 }
                             }
                         }
                     }
-                    if (!wide) BottomNavigation(screen) { screen = it }
                 }
             }
-            SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = if (wide) 8.dp else 72.dp))
+            if (!wide) FloatingBar(state, console, screen, Modifier.align(Alignment.BottomCenter)) { screen = it }
+            SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = if (wide) 8.dp else 96.dp))
         }
     }
 }
 
 @Composable
 private fun SideNavigation(selected: Screen, onSelect: (Screen) -> Unit) {
-    Column(
-        Modifier.width(196.dp).fillMaxHeight().background(colors.panel).padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
-        Row(Modifier.padding(start = 6.dp, top = 6.dp, bottom = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-            Image(NrcLogo, null, Modifier.size(32.dp))
-            Text("NRC", Modifier.padding(start = 10.dp), style = MaterialTheme.typography.headlineSmall)
+    Column(Modifier.width(224.dp).fillMaxHeight().background(colors.panel).padding(16.dp)) {
+        Row(Modifier.padding(start = 8.dp, top = 6.dp, bottom = 28.dp), verticalAlignment = Alignment.CenterVertically) {
+            Image(NrcLogo, null, Modifier.size(34.dp))
+            Text("NRC", Modifier.padding(start = 12.dp), style = MaterialTheme.typography.headlineSmall)
         }
         Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Screen.entries.forEach { item ->
                 val active = item == selected
+                val fill by animateColorAsState(if (active) colors.raised else colors.raised.copy(alpha = 0f))
+                val ink = if (active) colors.ink else colors.quiet
                 Row(
-                    Modifier.fillMaxWidth().heightIn(min = 46.dp).clip(RoundedCornerShape(6.dp))
-                        .background(if (active) colors.ink else Color.Transparent)
-                        .selectable(active, role = Role.Tab) { onSelect(item) }.padding(horizontal = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically
+                    Modifier.fillMaxWidth().heightIn(min = 46.dp).clip(ControlShape).background(fill)
+                        .selectable(active, role = Role.Tab) { onSelect(item) }.padding(horizontal = 14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically
                 ) {
-                    val ink = if (active) colors.ground else colors.ink
                     Icon(item.icon, null, Modifier.size(20.dp), tint = ink)
-                    Text(item.label, color = ink, style = MaterialTheme.typography.bodyLarge)
+                    Text(item.label, color = ink, style = MaterialTheme.typography.labelLarge)
                 }
             }
         }
     }
 }
 
+/** Navigation and the one main action, floating over the content of a narrow screen. Settings are in the bar at the top. */
 @Composable
-private fun BottomNavigation(selected: Screen, onSelect: (Screen) -> Unit) {
-    Row(Modifier.fillMaxWidth().background(colors.panel).selectableGroup()) {
-        Screen.entries.forEach { item ->
-            val active = item == selected
-            Column(
-                Modifier.weight(1f).heightIn(min = 60.dp).selectable(active, role = Role.Tab) { onSelect(item) }.padding(top = 8.dp, bottom = 6.dp),
-                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)
-            ) {
-                Box(Modifier.clip(RoundedCornerShape(6.dp)).background(if (active) colors.ink else Color.Transparent).padding(horizontal = 14.dp, vertical = 3.dp)) {
-                    Icon(item.icon, null, Modifier.size(20.dp), tint = if (active) colors.ground else colors.quiet)
+private fun FloatingBar(state: ConsoleState, console: NrcConsole, selected: Screen, modifier: Modifier, onSelect: (Screen) -> Unit) {
+    Box(
+        modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(colors.ground.copy(alpha = 0f), colors.ground))).padding(start = 12.dp, end = 12.dp, top = 28.dp, bottom = 12.dp),
+        Alignment.Center
+    ) {
+        Row(
+            Modifier.widthIn(max = 440.dp).clip(CircleShape).background(colors.panelTop).border(1.dp, colors.line, CircleShape).padding(6.dp),
+            Arrangement.spacedBy(4.dp), Alignment.CenterVertically
+        ) {
+            Row(Modifier.selectableGroup(), Arrangement.spacedBy(4.dp)) {
+                (Screen.entries - Screen.SETTINGS).forEach { item ->
+                    val active = item == selected
+                    val fill by animateColorAsState(if (active) colors.ink else colors.raised)
+                    Box(
+                        Modifier.size(50.dp).clip(CircleShape).background(fill).selectable(active, role = Role.Tab) { onSelect(item) },
+                        Alignment.Center
+                    ) { Icon(item.icon, item.label, Modifier.size(22.dp), tint = if (active) colors.ground else colors.ink) }
                 }
-                Text(
-                    item.label, color = if (active) colors.ink else colors.quiet, maxLines = 1, softWrap = false,
-                    overflow = TextOverflow.Visible, style = MaterialTheme.typography.labelMedium.copy(fontSize = androidx.compose.ui.unit.TextUnit(11f, androidx.compose.ui.unit.TextUnitType.Sp))
+            }
+            val recording = state.recording
+            Button(
+                if (recording != null) console::stopRecording else console::startRecording, Modifier.weight(1f).height(50.dp),
+                enabled = recording != null || state.liveFrames.isNotEmpty(),
+                shape = CircleShape, contentPadding = PaddingValues(horizontal = 10.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = colors.accent, contentColor = colors.onAccent, disabledContainerColor = colors.raised, disabledContentColor = colors.quiet
                 )
+            ) {
+                if (recording == null) Icon(RecordIcon, null, Modifier.padding(end = 6.dp).size(18.dp))
+                Text(if (recording == null) "Record" else "Stop ${formatDuration(recording.durationMs)}", maxLines = 1, softWrap = false)
             }
         }
     }
@@ -160,23 +181,28 @@ private fun BottomNavigation(selected: Screen, onSelect: (Screen) -> Unit) {
 
 /** Always on screen: which robot this is and whether the data is live. */
 @Composable
-private fun StatusBar(state: ConsoleState, console: NrcConsole, wide: Boolean) {
+private fun StatusBar(state: ConsoleState, console: NrcConsole, screen: Screen, wide: Boolean, openSettings: () -> Unit) {
+    val robot = state.settings.robotId.ifEmpty { "No robot chosen" }
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = if (wide) 24.dp else 12.dp, vertical = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically
+        Modifier.fillMaxWidth().padding(horizontal = if (wide) 32.dp else 16.dp, vertical = if (wide) 18.dp else 14.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(Modifier.weight(1f)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
-                state.settings.robotId.ifEmpty { "No robot chosen" },
-                style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis
+                if (wide || screen == Screen.LIVE) robot else screen.label, Modifier.semantics { heading() },
+                style = if (wide) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineMedium, maxLines = 1, overflow = TextOverflow.Ellipsis
             )
             LinkLine(state)
         }
-        val recording = state.recording
-        if (recording == null) {
-            SecondaryButton("Record", console::startRecording, enabled = state.liveFrames.isNotEmpty())
+        if (wide) {
+            val recording = state.recording
+            if (recording != null) PrimaryButton("Stop ${formatDuration(recording.durationMs)}", console::stopRecording)
+            else if (state.liveFrames.isNotEmpty()) PrimaryButton("Record", console::startRecording)
         } else {
-            SecondaryButton("Stop ${formatDuration(recording.durationMs)}", console::stopRecording)
+            val active = screen == Screen.SETTINGS
+            IconButton(openSettings, Modifier.size(48.dp).clip(CircleShape).background(if (active) colors.ink else colors.raised)) {
+                Icon(SettingsIcon, "Settings", Modifier.size(22.dp), tint = if (active) colors.ground else colors.ink)
+            }
         }
     }
 }
@@ -197,7 +223,7 @@ private fun LinkLine(state: ConsoleState) {
         horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically
     ) {
         val solid = state.link == LinkStatus.LIVE || fault
-        Box(Modifier.size(8.dp).clip(CircleShape).background(if (fault) colors.fault else if (solid) colors.ink else colors.line))
+        Box(Modifier.size(8.dp).clip(CircleShape).background(if (fault) colors.fault else if (solid) colors.ink else colors.quiet.copy(alpha = 0.5f)))
         Text(
             text, color = if (fault) colors.fault else colors.quiet, maxLines = 1, overflow = TextOverflow.Ellipsis,
             style = MaterialTheme.typography.bodySmall
@@ -207,21 +233,22 @@ private fun LinkLine(state: ConsoleState) {
 
 @Composable
 private fun ReplayBar(player: Player, console: NrcConsole, wide: Boolean) {
-    Column(Modifier.fillMaxWidth().background(colors.line).padding(horizontal = if (wide) 24.dp else 12.dp, vertical = 6.dp)) {
+    Column(
+        Modifier.padding(start = if (wide) 32.dp else 16.dp, end = if (wide) 32.dp else 16.dp, bottom = 12.dp).fillMaxWidth()
+            .clip(PanelShape).background(colors.raised).padding(start = 20.dp, end = 12.dp, top = 6.dp, bottom = 12.dp)
+    ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 "Replaying ${player.mission.header.name}", Modifier.weight(1f),
-                style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis
+                style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis
             )
             TextButton(console::closePlayer) { Text("Back to live") }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             PrimaryButton(if (player.playing) "Pause" else "Play", console::togglePlay)
-            Slider(
-                value = player.positionMs.toFloat(),
-                onValueChange = { console.seek(it.toLong()) },
-                valueRange = 0f..player.durationMs.coerceAtLeast(1).toFloat(),
-                modifier = Modifier.weight(1f).semantics { contentDescription = "Replay position" }
+            NrcSlider(
+                player.positionMs.toFloat(), { console.seek(it.toLong()) }, "Replay position",
+                Modifier.weight(1f), 0f..player.durationMs.coerceAtLeast(1).toFloat()
             )
             Text(
                 "${formatDuration(player.positionMs)} / ${formatDuration(player.durationMs)}",

@@ -26,9 +26,9 @@ import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertTrue
 
-/** Draws every screen at three sizes in both themes. The images land in build/screenshots for review. */
+/** Draws every screen at three sizes, and on a phone set to large text, in both themes. The images land in build/screenshots for review. */
 class ScreenRenderTest {
-    private val sizes = mapOf("phone" to (390 to 1500), "tablet" to (820 to 1500), "desktop" to (1400 to 1250))
+    private val sizes = mapOf("phone" to (390 to 1500), "largetext" to (390 to 1900), "tablet" to (820 to 1500), "desktop" to (1400 to 1250))
 
     @Test
     fun everyScreenDrawsAtEverySize() = runBlocking {
@@ -63,7 +63,7 @@ class ScreenRenderTest {
 
         for ((sizeName, size) in sizes) for (theme in listOf(ThemeChoice.DARK, ThemeChoice.LIGHT)) for (screen in Screen.entries) for ((stateName, state) in states) {
             if (stateName.isNotEmpty() && (screen != Screen.LIVE && screen != Screen.CONDITIONS)) continue
-            val scene = ImageComposeScene(size.first, size.second, Density(1f)) {
+            val scene = ImageComposeScene(size.first, size.second, Density(1f, if (sizeName == "largetext") 1.6f else 1f)) {
                 NrcTheme(theme) { ConsoleShell(state, console, screen) }
             }
             val image = try {

@@ -1,12 +1,17 @@
 package com.samsonnjaji.nrc.presentation
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.samsonnjaji.nrc.api.model.ExperimentRunRecord
 import com.samsonnjaji.nrc.app.ConsoleState
@@ -18,8 +23,13 @@ import com.samsonnjaji.nrc.domain.robustness.ConditionReport
 import com.samsonnjaji.nrc.domain.robustness.EnvironmentScenario
 
 @Composable
-fun ExperimentsScreen(state: ConsoleState, console: NrcConsole, openSettings: () -> Unit) {
-    PageTitle("Experiments", "Shared records on your NRC server: published comparisons and runs created by the edge gateway.")
+fun ExperimentsScreen(state: ConsoleState, console: NrcConsole, wide: Boolean, openSettings: () -> Unit) {
+    val experiments = state.experiments
+    PageTitle("Experiments", "Shared records on your NRC server: published comparisons and runs created by the edge gateway.", wide) {
+        if (state.link != LinkStatus.NOT_SET_UP) {
+            SecondaryButton(if (experiments.loading) "Refreshing" else "Refresh", console::refreshExperiments, enabled = !experiments.loading)
+        }
+    }
     if (state.link == LinkStatus.NOT_SET_UP) {
         Panel("Connect a server to share experiments") {
             Text(
@@ -31,24 +41,28 @@ fun ExperimentsScreen(state: ConsoleState, console: NrcConsole, openSettings: ()
         return
     }
 
-    val experiments = state.experiments
     LaunchedEffect(state.settings) { console.refreshExperiments() }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        SecondaryButton(if (experiments.loading) "Refreshing" else "Refresh", console::refreshExperiments, enabled = !experiments.loading)
-    }
     experiments.error?.let { Problem(it) }
-    if (experiments.items.isEmpty() && !experiments.loading && experiments.error == null) {
-        Panel("No experiments yet") { Quiet("Compare conditions, then choose Publish to server.") }
+    if (experiments.items.isEmpty()) {
+        if (!experiments.loading && experiments.error == null) Panel("No experiments yet") { Quiet("Compare conditions, then choose Publish to server.") }
+        return
     }
-    experiments.items.forEach { experiment ->
-        val open = experiment.id == experiments.selectedId
-        Panel(experiment.name, aside = formatTimestamp(experiment.createdAtUnixMs)) {
-            if (experiment.description.isNotBlank()) Text(experiment.description, style = MaterialTheme.typography.bodyMedium)
-            Quiet(
-                "${scenarioName(experiment.scenario)}. Source ${experiment.sourceId} (${experiment.sourceType.readable()}). " +
-                    "Model ${setOf(experiment.modelIdentifier, experiment.modelVersion).joinToString(" ")}."
-            )
-            SecondaryButton(if (open) "Hide runs" else "Show runs", { console.selectExperiment(if (open) null else experiment.id) })
+    Panel(null) {
+        experiments.items.forEachIndexed { index, experiment ->
+            val open = experiment.id == experiments.selectedId
+            if (index > 0) HorizontalDivider(color = colors.line)
+            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+                Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
+                    Text(experiment.name, style = MaterialTheme.typography.titleMedium)
+                    if (experiment.description.isNotBlank()) Text(experiment.description, style = MaterialTheme.typography.bodyMedium)
+                    Quiet(
+                        "${formatTimestamp(experiment.createdAtUnixMs)}. ${scenarioName(experiment.scenario)}. " +
+                            "Source ${experiment.sourceId} (${experiment.sourceType.readable()}). " +
+                            "Model ${setOf(experiment.modelIdentifier, experiment.modelVersion).joinToString(" ")}."
+                    )
+                }
+                SecondaryButton(if (open) "Hide runs" else "Show runs", { console.selectExperiment(if (open) null else experiment.id) })
+            }
             if (open) {
                 val runs = experiments.runs
                 when {

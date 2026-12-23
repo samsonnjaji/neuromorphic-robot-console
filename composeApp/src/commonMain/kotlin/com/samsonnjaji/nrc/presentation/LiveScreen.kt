@@ -2,13 +2,19 @@ package com.samsonnjaji.nrc.presentation
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -16,6 +22,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -30,67 +37,100 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 @Composable
-fun LiveScreen(state: ConsoleState, console: NrcConsole, openSettings: () -> Unit) {
+fun LiveScreen(state: ConsoleState, console: NrcConsole, wide: Boolean, openSettings: () -> Unit) {
     val frames = state.frames
     val latest = frames.lastOrNull()
     if (latest == null) {
         val robot = state.settings.robotId
         when (state.link) {
-            LinkStatus.NOT_SET_UP -> Panel("Connect your NRC server") {
+            LinkStatus.NOT_SET_UP -> Welcome(
+                "See what your robot sees", "NRC shows live telemetry that your robot sends to your NRC server. Enter the server address and access token to begin.", wide
+            ) {
                 state.linkError?.let { Problem(it) }
-                Text(
-                    "NRC shows live telemetry that your robot sends to an NRC server. Enter the server address and access token to begin.",
-                    Modifier.widthIn(max = 640.dp), style = MaterialTheme.typography.bodyMedium
-                )
                 PrimaryButton("Connect a server", openSettings)
             }
-            LinkStatus.NO_ROBOT -> Panel("Choose a robot") {
+            LinkStatus.NO_ROBOT -> Welcome(
+                "Choose a robot",
+                if (state.robots.error == null) "These robots have sent telemetry to your server." else "NRC could not get the list of robots from your server.", wide
+            ) {
                 RobotList(state, console)
                 if (state.robots.error != null) PrimaryButton("Open settings", openSettings)
             }
-            else -> Panel("No telemetry yet") {
-                Text(
-                    state.linkError ?: if (state.link == LinkStatus.WAITING) {
-                        "The server is reachable, but $robot has not sent anything. Check the robot ID, or start the edge gateway on the robot."
-                    } else {
-                        "Connecting to ${state.settings.serverUrl}."
-                    },
-                    style = MaterialTheme.typography.bodyMedium
-                )
-                SecondaryButton("Open settings", openSettings)
-            }
+            else -> Welcome(
+                if (state.link == LinkStatus.WAITING) "Waiting for $robot" else "Connecting",
+                state.linkError ?: if (state.link == LinkStatus.WAITING) {
+                    "The server is reachable, but $robot has not sent anything. Check the robot ID, or start the edge gateway on the robot."
+                } else {
+                    "Reaching ${state.settings.serverUrl}."
+                },
+                wide
+            ) { SecondaryButton("Open settings", openSettings) }
         }
         return
     }
 
     Alerts(latest)
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        if (maxWidth >= 900.dp) {
-            Row(horizontalArrangement = Arrangement.spacedBy(PanelGap)) {
-                Column(Modifier.weight(1.65f), verticalArrangement = Arrangement.spacedBy(PanelGap)) {
-                    CameraPanel(frames, latest)
-                    NetworkPanel(frames)
-                }
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(PanelGap)) {
-                    RangePanel(frames, latest)
-                    ReadingsPanel(frames, latest)
-                }
-            }
-        } else {
-            val sideBySide = maxWidth >= 600.dp
+    if (wide) {
+        SideBySide({ CameraPanel(frames, latest, it) }, { RangePanel(frames, latest, it) })
+        SideBySide({ ReadingsPanel(frames, latest, 4, it) }, { DetectionsPanel(latest, it) })
+        NetworkPanel(frames)
+    } else {
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val roomy = maxWidth >= 600.dp
             Column(verticalArrangement = Arrangement.spacedBy(PanelGap)) {
-                if (sideBySide) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(PanelGap)) {
-                        Column(Modifier.weight(1.4f)) { CameraPanel(frames, latest) }
-                        Column(Modifier.weight(1f)) { RangePanel(frames, latest) }
+                MetricTiles(
+                    listOf(
+                        Metric("Speed", latest.linearVelocityMps?.fixed(2), "m/s"),
+                        Metric("Nearest", latest.lidar.minOfOrNull { it.distanceMeters }?.fixed(1), "m"),
+                        Metric("Battery", latest.batteryPercent?.toString(), "%")
+                    )
+                )
+                CameraPanel(frames, latest)
+                if (roomy) {
+                    Row(Modifier.height(IntrinsicSize.Max), Arrangement.spacedBy(PanelGap)) {
+                        DetectionsPanel(latest, Modifier.weight(1f).fillMaxHeight())
+                        RangePanel(frames, latest, Modifier.weight(1f).fillMaxHeight())
                     }
+                    ReadingsPanel(frames, latest, 3)
                 } else {
-                    CameraPanel(frames, latest)
+                    DetectionsPanel(latest)
+                    ReadingsPanel(frames, latest, 2)
+                    RangePanel(frames, latest)
                 }
-                ReadingsPanel(frames, latest)
-                if (!sideBySide) RangePanel(frames, latest)
                 NetworkPanel(frames)
             }
+        }
+    }
+}
+
+/** Two panels of equal height, the first one wider. */
+@Composable
+private fun SideBySide(first: @Composable (Modifier) -> Unit, second: @Composable (Modifier) -> Unit) {
+    Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(PanelGap)) {
+        first(Modifier.weight(1.5f).fillMaxHeight())
+        second(Modifier.weight(1f).fillMaxHeight())
+    }
+}
+
+/** What the Live screen shows until there is something to watch. */
+@Composable
+private fun Welcome(title: String, explanation: String, wide: Boolean, content: @Composable ColumnScope.() -> Unit) {
+    val words: @Composable (Modifier) -> Unit = { modifier ->
+        Column(modifier, verticalArrangement = Arrangement.spacedBy(18.dp)) {
+            Text(title, Modifier.semantics { heading() }, style = if (wide) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.headlineMedium)
+            Text(explanation, Modifier.widthIn(max = 460.dp), color = colors.quiet, style = MaterialTheme.typography.bodyLarge)
+            content()
+        }
+    }
+    if (wide) {
+        Row(Modifier.fillMaxWidth().padding(top = 48.dp), Arrangement.spacedBy(48.dp), Alignment.CenterVertically) {
+            words(Modifier.weight(1f))
+            Box(Modifier.weight(1f), Alignment.Center) { EventRobot(Modifier.widthIn(max = 480.dp)) }
+        }
+    } else {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp), Arrangement.spacedBy(12.dp)) {
+            EventRobot(Modifier.widthIn(max = 180.dp))
+            words(Modifier)
         }
     }
 }
@@ -101,9 +141,9 @@ private fun Alerts(latest: RobotTelemetry) {
         val critical = alert.severity == AlertSeverity.CRITICAL
         val ink = if (critical) colors.onStop else colors.ink
         Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).background(if (critical) colors.stop else colors.line)
+            Modifier.fillMaxWidth().clip(ControlShape).background(if (critical) colors.stop else colors.raised)
                 .semantics(mergeDescendants = true) { liveRegion = if (critical) LiveRegionMode.Assertive else LiveRegionMode.Polite }
-                .padding(horizontal = 16.dp, vertical = 10.dp),
+                .padding(horizontal = 20.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically
         ) {
             Text(alert.title, color = ink, style = MaterialTheme.typography.titleMedium)
@@ -112,53 +152,50 @@ private fun Alerts(latest: RobotTelemetry) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun CameraPanel(frames: List<RobotTelemetry>, latest: RobotTelemetry) {
-    Panel("Event camera", aside = latest.eventRateHz?.let(::eventRate)) {
-        if (latest.eventRateHz == null && latest.events.isEmpty()) {
-            Quiet("This robot does not report an event camera.")
-            Detections(latest)
-            return@Panel
-        }
+private fun CameraPanel(frames: List<RobotTelemetry>, latest: RobotTelemetry, modifier: Modifier = Modifier) {
+    val rate = latest.eventRateHz
+    Panel("Event camera", modifier, aside = rate?.let { "${eventRate(it)} events/s" }, instrument = true) {
+        if (rate == null && latest.events.isEmpty()) return@Panel Quiet("This robot does not report an event camera.")
         EventScope(frames)
-        Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+        if (latest.detections?.any { it.bearingDegrees != null } == true) BearingTape(latest.detections.orEmpty())
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
             Text("■ Getting brighter", color = colors.on, style = MaterialTheme.typography.bodySmall)
             Text("■ Getting darker", color = colors.off, style = MaterialTheme.typography.bodySmall)
         }
-        Detections(latest)
     }
 }
 
 @Composable
-private fun Detections(latest: RobotTelemetry) {
+private fun DetectionsPanel(latest: RobotTelemetry, modifier: Modifier = Modifier) {
     val detections = latest.detections
-    if (detections == null) return Quiet("This robot does not report detections.")
-    if (detections.isEmpty()) return Quiet("Nothing detected in view.")
-    detections.forEach { detection ->
-        Row(
-            Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
-            horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(detection.label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-            detection.bearingDegrees?.roundToInt()?.let { degrees ->
-                Quiet(
-                    when {
-                        degrees > 0 -> "$degrees° right"
-                        degrees < 0 -> "${abs(degrees)}° left"
-                        else -> "straight ahead"
-                    }
-                )
+    Panel("Detections", modifier, aside = detections?.size?.toString()) {
+        if (detections == null) return@Panel Quiet("This robot does not report detections.")
+        if (detections.isEmpty()) return@Panel Quiet("Nothing detected in view.")
+        detections.forEach { detection ->
+            Column(Modifier.semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
+                    Text(detection.label, Modifier.alignByBaseline(), style = MaterialTheme.typography.titleSmall)
+                    Quiet(detection.bearingDegrees?.roundToInt()?.let(::bearing).orEmpty(), Modifier.weight(1f).alignByBaseline())
+                    Text("${(detection.confidence * 100).roundToInt()}% sure", Modifier.alignByBaseline(), style = MaterialTheme.typography.bodyMedium.merge(Figures))
+                }
+                ShareBar(detection.confidence, Modifier.fillMaxWidth())
             }
-            ShareBar(detection.confidence, Modifier.weight(0.7f))
-            Text("${(detection.confidence * 100).roundToInt()}% sure", style = MaterialTheme.typography.bodyMedium.merge(Figures))
         }
     }
 }
 
+private fun bearing(degrees: Int): String = when {
+    degrees > 0 -> "$degrees° right"
+    degrees < 0 -> "${abs(degrees)}° left"
+    else -> "straight ahead"
+}
+
 @Composable
-private fun RangePanel(frames: List<RobotTelemetry>, latest: RobotTelemetry) {
+private fun RangePanel(frames: List<RobotTelemetry>, latest: RobotTelemetry, modifier: Modifier = Modifier) {
     val hasPath = latest.xMeters != null && latest.yMeters != null && latest.headingRadians != null
-    Panel("LiDAR and path", aside = if (latest.lidar.isEmpty()) null else "${latest.lidar.size} returns") {
+    Panel("LiDAR and path", modifier, aside = if (latest.lidar.isEmpty()) null else "${latest.lidar.size} returns", instrument = true) {
         if (latest.lidar.isEmpty() && !hasPath) return@Panel Quiet("This robot does not report LiDAR or odometry.")
         RangeScope(frames)
         Quiet(if (hasPath) "Heading is up. The line is the path of the last 30 seconds." else "Heading is up. This robot does not report its position.")
@@ -167,37 +204,30 @@ private fun RangePanel(frames: List<RobotTelemetry>, latest: RobotTelemetry) {
 
 @Composable
 private fun NetworkPanel(frames: List<RobotTelemetry>) {
-    Panel("Spiking network", aside = "last 30 seconds") {
+    Panel("Spiking network", aside = "Last 30 seconds") {
         if (frames.last().snnLayers.isEmpty()) Quiet("This robot does not report spiking activity.") else SpikeScope(frames)
     }
 }
 
 @Composable
-private fun ReadingsPanel(frames: List<RobotTelemetry>, latest: RobotTelemetry) {
-    Panel("Readings") {
-        Column {
-            Measured("Speed", frames, { "${it.fixed(2)} m/s" }) { it.linearVelocityMps }
-            Measured("Turn rate", frames, { "${it.fixed(2)} rad/s" }, floor = null) { it.angularVelocityRadS }
-            Measured("Inference", frames, { "${it.fixed(1)} ms" }) { it.inferenceLatencyMs }
-            Measured("Event rate", frames, { eventRate(it.toInt()) }) { it.eventRateHz?.toFloat() }
-            Measured("CPU", frames, { "${it.roundToInt()}%" }) { it.cpuLoadPercent?.toFloat() }
-            Measured("Battery", frames, { "${it.roundToInt()}%" }) { it.batteryPercent?.toFloat() }
-            Reading("Emergency stop", when (latest.emergencyStop) { true -> "On"; false -> "Off"; null -> NOT_REPORTED })
-        }
-        Quiet(
-            listOfNotNull(
-                latest.xMeters?.let { x -> latest.yMeters?.let { y -> "Position ${x.fixed(2)}, ${y.fixed(2)} m." } },
-                latest.imu?.let { "Acceleration ${it.accelerationX.fixed(2)}, ${it.accelerationY.fixed(2)}, ${it.accelerationZ.fixed(2)} m/s²." },
-                "Frame ${latest.sequence}."
-            ).joinToString(" ")
-        )
+private fun ReadingsPanel(frames: List<RobotTelemetry>, latest: RobotTelemetry, columns: Int, modifier: Modifier = Modifier) {
+    fun measured(label: String, unit: String, floor: Float? = 0f, format: (Float) -> String, value: (RobotTelemetry) -> Float?) =
+        Metric(label, value(latest)?.let(format), unit, frames.mapNotNull(value), floor)
+    val speed = measured("Speed", "m/s", format = { it.fixed(2) }) { it.linearVelocityMps }
+    val battery = Metric("Battery", latest.batteryPercent?.toString(), "%", share = latest.batteryPercent?.let { it / 100f })
+    val others = listOf(
+        measured("Turn rate", "rad/s", floor = null, format = { it.fixed(2) }) { it.angularVelocityRadS },
+        measured("Inference", "ms", format = { it.fixed(1) }) { it.inferenceLatencyMs },
+        measured("Event rate", "events/s", format = { eventRate(it.toInt()) }) { it.eventRateHz?.toFloat() },
+        Metric("CPU", latest.cpuLoadPercent?.toString(), "%", share = latest.cpuLoadPercent?.let { it / 100f }),
+        Metric("Emergency stop", when (latest.emergencyStop) { true -> "On"; false -> "Off"; null -> null }),
+        Metric("Position", latest.xMeters?.let { x -> latest.yMeters?.let { y -> "${x.fixed(1)}, ${y.fixed(1)}" } }, "m")
+    )
+    Panel("Readings", modifier, aside = "Frame ${latest.sequence}") {
+        // Narrow layouts already show speed and battery on the tiles at the top.
+        MetricGrid(if (columns == 4) listOf(speed) + others.take(4) + battery + others.drop(4) else others, columns)
+        latest.imu?.let { Quiet("Acceleration ${it.accelerationX.fixed(2)}, ${it.accelerationY.fixed(2)}, ${it.accelerationZ.fixed(2)} m/s²") }
     }
 }
 
-@Composable
-private fun Measured(
-    label: String, frames: List<RobotTelemetry>, format: (Float) -> String, floor: Float? = 0f, value: (RobotTelemetry) -> Float?
-) = Reading(label, value(frames.last())?.let(format) ?: NOT_REPORTED, frames.mapNotNull(value), floor)
-
-private const val NOT_REPORTED = "Not reported"
-private fun eventRate(perSecond: Int): String = if (perSecond < 1000) "$perSecond events/s" else "${(perSecond / 1000f).fixed(1)}k events/s"
+private fun eventRate(perSecond: Int): String = if (perSecond < 1000) "$perSecond" else "${(perSecond / 1000f).fixed(1)}k"

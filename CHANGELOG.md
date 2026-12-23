@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.1.0
+
+A new look for every screen, on phone, tablet and desktop.
+
+### Changed
+
+- Dark is now the default theme, for control rooms. Light and automatic remain in Settings. A theme you already chose is kept.
+- Phones and tablets get a floating bar with the screens and one Record button. Settings moved to the top right.
+- Live opens with speed, nearest obstacle and battery. Detections also appear on a bearing scale under the event camera, the LiDAR view labels its distances, and CPU and battery are dials.
+- Missions are a compact list: the condition is a menu, and export and delete are under More.
+- Orange marks the main action and measured shares. Red still means only a stop or a fault.
+- Text is set in Ubuntu Sans, included in the app. Layouts hold at large text sizes.
+
 ## 1.0.0
 
 The first release: one console for Android, desktop and the web, with a server that all three can share.
