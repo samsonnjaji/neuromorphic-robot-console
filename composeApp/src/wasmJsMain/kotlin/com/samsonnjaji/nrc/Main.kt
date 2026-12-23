@@ -9,6 +9,7 @@ import com.samsonnjaji.nrc.data.platform.DocumentStore
 import com.samsonnjaji.nrc.data.platform.NrcPlatform
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
 @OptIn(ExperimentalComposeUiApi::class)
 fun main() {
@@ -30,32 +31,52 @@ private object WebPlatform : NrcPlatform {
     }
 }
 
-/** Browser storage is small (about 5 MB per site); a write that does not fit fails and is reported. */
+/** IndexedDB, because localStorage ends at about 5 MB, which is less than a minute of telemetry. */
 private object BrowserDocumentStore : DocumentStore {
-    private const val PREFIX = "nrc/"
+    override suspend fun list(): List<String> = request("readonly", "keys").orEmpty().split('\n').filter { it.isNotEmpty() }
+    override suspend fun read(name: String): String? = request("readonly", "get", name)
+    override suspend fun readFirstLine(name: String): String? = request("readonly", "firstLine", name)
+    override suspend fun write(name: String, text: String) { request("readwrite", "put", name, text) }
+    override suspend fun delete(name: String) { request("readwrite", "delete", name) }
 
-    override suspend fun list(): List<String> =
-        (0 until storageLength()).mapNotNull(::storageKey).filter { it.startsWith(PREFIX) }.map { it.removePrefix(PREFIX) }
-
-    override suspend fun read(name: String): String? = storageGet(PREFIX + name)
-    override suspend fun readFirstLine(name: String): String? = read(name)?.substringBefore('\n')
-
-    override suspend fun write(name: String, text: String) {
-        check(storageSet(PREFIX + name, text)) {
-            "Browser storage is full. Delete a mission, or use the desktop app for long recordings."
+    private suspend fun request(mode: String, action: String, key: String = "", value: String = ""): String? =
+        suspendCancellableCoroutine { continuation ->
+            storageRequest(
+                mode, action, key, value,
+                done = { if (continuation.isActive) continuation.resume(it) },
+                failed = { if (continuation.isActive) continuation.resumeWithException(IllegalStateException("Browser storage failed: $it")) }
+            )
         }
-    }
-
-    override suspend fun delete(name: String) = storageRemove(PREFIX + name)
 }
 
 private fun pageOrigin(): String = js("window.location.origin")
-private fun storageLength(): Int = js("window.localStorage.length")
-private fun storageKey(index: Int): String? = js("window.localStorage.key(index)")
-private fun storageGet(key: String): String? = js("window.localStorage.getItem(key)")
-private fun storageRemove(key: String): Unit = js("window.localStorage.removeItem(key)")
-private fun storageSet(key: String, value: String): Boolean =
-    js("{ try { window.localStorage.setItem(key, value); return true; } catch (e) { return false; } }")
+
+/** Reports success only when the transaction has committed, so a full disk is never mistaken for a saved mission. */
+private fun storageRequest(
+    mode: String, action: String, key: String, value: String, done: (String?) -> Unit, failed: (String) -> Unit
+): Unit = js(
+    """{
+        const open = window.indexedDB.open('nrc', 1);
+        open.onupgradeneeded = () => open.result.createObjectStore('documents');
+        open.onerror = () => failed(String(open.error));
+        open.onsuccess = () => {
+            const db = open.result;
+            const transaction = db.transaction('documents', mode);
+            const store = transaction.objectStore('documents');
+            const request = action === 'keys' ? store.getAllKeys()
+                : action === 'put' ? store.put(value, key)
+                : action === 'delete' ? store.delete(key) : store.get(key);
+            transaction.oncomplete = () => {
+                db.close();
+                const found = request.result;
+                done(action === 'keys' ? found.join('\n')
+                    : action === 'get' ? (found ?? null)
+                    : action === 'firstLine' ? (found?.split('\n', 1)[0] ?? null) : null);
+            };
+            transaction.onabort = () => { db.close(); failed(String(transaction.error)); };
+        };
+    }"""
+)
 
 private fun downloadText(name: String, type: String, text: String): Unit = js(
     """{

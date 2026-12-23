@@ -14,7 +14,7 @@ class MissionFileTest {
             RecordedTelemetryFrame(
                 i * 100L,
                 RobotTelemetry(
-                    sequence = i.toLong(), timestampMs = i * 100L, xMeters = i * 0.5f, linearVelocityMps = i / 10f,
+                    sequence = i.toLong(), timestampMs = i * 100L, xMeters = i * 0.5f, yMeters = 0f, linearVelocityMps = i / 10f,
                     inferenceLatencyMs = i + 1f, batteryPercent = 90 - i, emergencyStop = i in 3..4 || i == 7
                 )
             )
@@ -22,7 +22,7 @@ class MissionFileTest {
     )
     private val header = MissionHeader(
         id = "m1", name = "Test", createdAtUnixMs = 1L, robotId = "r",
-        sourceType = ExperimentSourceType.SIMULATOR, source = "Simulator",
+        sourceType = ExperimentSourceType.PLATFORM_STREAM, source = "Server",
         frameCount = recording.frameCount, durationMs = recording.durationMs
     )
     private val text = MissionFile.encode(header, recording)
@@ -73,6 +73,15 @@ class MissionFileTest {
         val csv = recording.toCsv().trim().lines()
         assertEquals(11, csv.size)
         assertEquals(1, csv.map { it.count { c -> c == ',' } }.distinct().size)
+    }
+
+    @Test
+    fun valuesTheRobotNeverReportedStayUnknown() {
+        val silent = MissionRecording(listOf(RecordedTelemetryFrame(0, RobotTelemetry(sequence = 1, timestampMs = 1))))
+        assertEquals(MissionSummary(1, 0, null, null, null, null, null, null, null), silent.summarize())
+        assertEquals("0,1,1,,,,,,,,,,,,,0,,,", silent.toCsv().trim().lines().last())
+        val loaded = MissionFile.decode(MissionFile.encode(header.copy(frameCount = 1), silent))
+        assertEquals(silent, loaded.recording)
     }
 
     @Test

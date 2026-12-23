@@ -7,7 +7,7 @@ import kotlin.test.assertEquals
 
 class TelemetryAlertsTest {
     @Test
-    fun healthyTelemetryHasNoAlerts() = assertEquals(emptyList(), evaluateAlerts(RobotTelemetry()))
+    fun valuesARobotDoesNotReportRaiseNoAlerts() = assertEquals(emptyList(), evaluateAlerts(RobotTelemetry()))
 
     @Test
     fun criticalAlertsComeBeforeWarnings() {

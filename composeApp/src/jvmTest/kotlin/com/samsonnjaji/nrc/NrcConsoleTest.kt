@@ -4,9 +4,8 @@ import com.samsonnjaji.nrc.app.ConsoleState
 import com.samsonnjaji.nrc.app.LinkStatus
 import com.samsonnjaji.nrc.app.NrcConsole
 import com.samsonnjaji.nrc.data.platform.AppSettings
-import com.samsonnjaji.nrc.data.platform.ConnectionMode
 import com.samsonnjaji.nrc.data.platform.FileDocumentStore
-import com.samsonnjaji.nrc.data.platform.ThemeChoice
+import com.samsonnjaji.nrc.domain.robustness.EnvironmentScenario
 import com.samsonnjaji.nrc.domain.robustness.ExperimentSourceType
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.asCoroutineDispatcher
@@ -20,18 +19,17 @@ import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
-import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class NrcConsoleTest {
     /** Runs on one thread, as the app does on its main thread, with real time because replay follows the clock. */
-    private fun console(platform: FakePlatform = FakePlatform(), test: suspend (NrcConsole) -> Unit) {
+    private fun console(platform: FakePlatform = FakePlatform(), robot: FakeRobot = FakeRobot(), test: suspend (NrcConsole) -> Unit) {
         Executors.newSingleThreadExecutor().asCoroutineDispatcher().use { dispatcher ->
             val scope = CoroutineScope(dispatcher)
             runBlocking(dispatcher) {
-                val console = NrcConsole(scope, platform)
+                val console = NrcConsole(scope, platform) { _, _ -> robot }
                 console.start()
                 try {
                     test(console)
@@ -50,20 +48,7 @@ class NrcConsoleTest {
         startRecording()
         await { (it.recording?.frameCount ?: 0) >= frames }
         stopRecording()
-        return await { it.missions.isNotEmpty() }
-    }
-
-    @Test
-    fun emergencyStopHoldsWhileAMissionReplays() = console { console ->
-        val mission = console.record(6).missions.single()
-        console.openMission(mission.id)
-        console.await { it.player != null }
-        console.emergencyStop()
-        // Before 1.0 each replayed frame overwrote the live state and released the stop.
-        console.await { it.player?.playing == false }
-        console.closePlayer()
-        val live = console.await { it.player == null && it.liveFrames.last().emergencyStop }
-        assertEquals(0f, live.liveFrames.last().linearVelocityMps)
+        return await { it.recording == null && it.missions.isNotEmpty() }
     }
 
     @Test
@@ -72,7 +57,7 @@ class NrcConsoleTest {
         console(platform) { it.record(6) }
         console(platform) { console ->
             val mission = console.await { it.missions.isNotEmpty() }.missions.single()
-            assertEquals(ExperimentSourceType.SIMULATOR, mission.sourceType)
+            assertEquals(ExperimentSourceType.PLATFORM_STREAM, mission.sourceType)
             console.openMission(mission.id)
             val player = assertNotNull(console.await { it.player != null }.player)
             console.togglePlay()
@@ -114,28 +99,45 @@ class NrcConsoleTest {
     }
 
     @Test
-    fun comparisonRunsOnTheOpenMission() = console { console ->
-        val mission = console.record(5).missions.single()
-        console.openMission(mission.id)
-        console.await { it.player != null }
-        console.runSweep(0.7f)
-        val report = assertNotNull(console.await { it.sweep != null }.sweep)
-        assertEquals(mission.frameCount, report.frameCount)
-        assertEquals("mission-${mission.id}", report.sourceId)
-        assertFalse(console.await { !it.sweepRunning }.sweepRunning)
+    fun conditionsAreComparedFromLabelledMissions() {
+        val platform = FakePlatform()
+        // Fog lowers the confidence the fake robot reports.
+        val foggy = FakeRobot { step -> fakeFrame(step).let { f -> f.copy(detections = f.detections?.map { it.copy(confidence = 0.5f) }) } }
+        console(platform) { console ->
+            val mission = console.record(4).missions.single()
+            console.labelMission(mission.id, EnvironmentScenario.CLEAR)
+            console.await { it.comparableMissions.size == 1 }
+        }
+        console(platform, foggy) { console ->
+            console.await { it.liveFrames.isNotEmpty() && it.missions.size == 1 }
+            console.startRecording()
+            console.await { (it.recording?.frameCount ?: 0) >= 4 }
+            console.stopRecording()
+            val unlabelled = console.await { it.missions.size == 2 }.missions.single { it.condition == null }
+            console.labelMission(unlabelled.id, EnvironmentScenario.FOG)
+            console.await { it.comparableMissions.size == 2 }
+            console.compareConditions(0.7f)
+            val report = assertNotNull(console.await { it.report != null }.report)
+            assertEquals(listOf(EnvironmentScenario.CLEAR to 100, EnvironmentScenario.FOG to 0), report.rows.map { it.condition to it.confidentPercent })
+            console.labelMission(unlabelled.id, null)
+            console.await { it.comparableMissions.size == 1 && it.report == null }
+        }
     }
 
     @Test
-    fun settingsPersistAndUnsafeOnesFallBackToTheSimulator() {
-        val platform = FakePlatform()
+    fun nothingConnectsUntilAServerAndRobotAreChosen() {
+        val platform = FakePlatform(AppSettings())
         console(platform) { console ->
-            console.await { it.link == LinkStatus.SIMULATOR }
-            console.applySettings(AppSettings(theme = ThemeChoice.LIGHT))
-            withTimeout(5_000) { while ("settings.json" !in platform.documents) kotlinx.coroutines.delay(10) }
+            assertEquals(0, console.await { it.link == LinkStatus.NOT_SET_UP }.liveFrames.size)
+            console.applySettings(CONNECTED_SETTINGS.copy(robotId = ""))
+            console.await { it.link == LinkStatus.NO_ROBOT }
+            console.applySettings(CONNECTED_SETTINGS)
+            console.await { it.link == LinkStatus.LIVE }
+            withTimeout(5_000) { while (platform.documents["settings.json"]?.contains("rover-01") != true) kotlinx.coroutines.delay(10) }
         }
-        console(platform) { assertEquals(ThemeChoice.LIGHT, it.await { s -> s.settings.theme != ThemeChoice.SYSTEM }.settings.theme) }
-        val unsafe = FakePlatform(AppSettings(mode = ConnectionMode.WATCH, serverUrl = "http://remote.example"))
-        console(unsafe) { assertEquals(ConnectionMode.SIMULATOR, it.await { s -> s.link == LinkStatus.SIMULATOR }.settings.mode) }
+        console(platform) { assertEquals("rover-01", it.await { s -> s.link == LinkStatus.LIVE }.settings.robotId) }
+        val unsafe = FakePlatform(CONNECTED_SETTINGS.copy(serverUrl = "http://remote.example"))
+        console(unsafe) { assertContains(it.await { s -> s.linkError != null }.linkError!!, "https://") }
     }
 
     @Test

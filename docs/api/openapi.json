@@ -1950,9 +1950,7 @@
         "required": [
           "robotId",
           "lastSequence",
-          "lastReceivedAtUnixMs",
-          "batteryPercent",
-          "emergencyStop"
+          "lastReceivedAtUnixMs"
         ],
         "properties": {
           "robotId": {
@@ -1972,7 +1970,8 @@
           "emergencyStop": {
             "type": "boolean"
           }
-        }
+        },
+        "description": "A robot that has sent telemetry since the server started. Values it does not report are omitted."
       }
     },
     "securitySchemes": {

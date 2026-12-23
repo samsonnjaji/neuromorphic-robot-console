@@ -87,16 +87,21 @@ fun RangeScope(frames: List<RobotTelemetry>, modifier: Modifier = Modifier) {
         outline.close()
         drawPath(outline, c.ink.copy(alpha = 0.06f))
 
-        val driven = Path()
-        frames.forEachIndexed { index, frame ->
-            val dx = frame.xMeters - latest.xMeters
-            val dy = frame.yMeters - latest.yMeters
-            val ahead = dx * cos(latest.headingRadians) + dy * sin(latest.headingRadians)
-            val left = -dx * sin(latest.headingRadians) + dy * cos(latest.headingRadians)
-            val at = Offset(center.x - left * scale, center.y - ahead * scale)
-            if (index == 0) driven.moveTo(at.x, at.y) else driven.lineTo(at.x, at.y)
+        val x = latest.xMeters
+        val y = latest.yMeters
+        val heading = latest.headingRadians
+        if (x != null && y != null && heading != null) {
+            val driven = Path()
+            frames.forEach { frame ->
+                val dx = (frame.xMeters ?: return@forEach) - x
+                val dy = (frame.yMeters ?: return@forEach) - y
+                val ahead = dx * cos(heading) + dy * sin(heading)
+                val left = -dx * sin(heading) + dy * cos(heading)
+                val at = Offset(center.x - left * scale, center.y - ahead * scale)
+                if (driven.isEmpty) driven.moveTo(at.x, at.y) else driven.lineTo(at.x, at.y)
+            }
+            drawPath(driven, c.quiet, style = Stroke(1.5.dp.toPx()))
         }
-        drawPath(driven, c.quiet, style = Stroke(1.5.dp.toPx()))
 
         val body = 9.dp.toPx()
         drawPath(

@@ -2,8 +2,15 @@ package com.samsonnjaji.nrc
 
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.unit.Density
+import com.samsonnjaji.nrc.api.model.RobotStatusRecord
+import com.samsonnjaji.nrc.app.ConsoleState
+import com.samsonnjaji.nrc.app.LinkStatus
 import com.samsonnjaji.nrc.app.NrcConsole
+import com.samsonnjaji.nrc.app.RobotsState
+import com.samsonnjaji.nrc.data.platform.AppSettings
 import com.samsonnjaji.nrc.data.platform.ThemeChoice
+import com.samsonnjaji.nrc.domain.model.RobotTelemetry
+import com.samsonnjaji.nrc.domain.robustness.EnvironmentScenario
 import com.samsonnjaji.nrc.presentation.ConsoleShell
 import com.samsonnjaji.nrc.presentation.NrcTheme
 import com.samsonnjaji.nrc.presentation.Screen
@@ -27,24 +34,37 @@ class ScreenRenderTest {
     fun everyScreenDrawsAtEverySize() = runBlocking {
         val output = File("build/screenshots").apply { mkdirs() }
         val scope = CoroutineScope(Dispatchers.Default.limitedParallelism(1))
-        val console = NrcConsole(scope, FakePlatform())
+        val console = NrcConsole(scope, FakePlatform()) { _, _ -> FakeRobot() }
         console.start()
         withTimeout(20_000) {
-            console.state.first { it.liveFrames.size >= 60 }
-            console.startRecording()
-            console.state.first { (it.recording?.frameCount ?: 0) >= 5 }
-            console.stopRecording()
-            console.state.first { it.missions.isNotEmpty() }
-            console.runSweep(0.7f)
-            console.state.first { it.sweep != null }
+            console.state.first { it.liveFrames.size >= 100 }
+            for ((count, condition) in listOf(EnvironmentScenario.CLEAR, EnvironmentScenario.FOG).withIndex()) {
+                console.startRecording()
+                console.state.first { (it.recording?.frameCount ?: 0) >= 5 }
+                console.stopRecording()
+                val mission = console.state.first { it.missions.size == count + 1 }.missions.first { it.condition == null }
+                console.labelMission(mission.id, condition)
+                console.state.first { it.comparableMissions.size == count + 1 }
+            }
+            console.compareConditions(0.8f)
+            console.state.first { it.report != null }
             console.clearNotice()
         }
         val frozen = console.state.value.copy(notice = null)
         scope.cancel()
+        // A robot with few sensors and a new installation must draw as well as a fully equipped robot.
+        val sparse = frozen.copy(liveFrames = listOf(RobotTelemetry(sequence = 1, timestampMs = 1, linearVelocityMps = 0.2f)))
+        val fresh = ConsoleState(AppSettings(), link = LinkStatus.NOT_SET_UP)
+        val choosing = fresh.copy(
+            link = LinkStatus.NO_ROBOT, settings = CONNECTED_SETTINGS.copy(robotId = ""),
+            robots = RobotsState(items = listOf(RobotStatusRecord("rover-01", 1, 1_798_000_000_000, 82), RobotStatusRecord("rover-02", 1, 1_798_000_000_000)))
+        )
+        val states = mapOf("" to frozen, "sparse-" to sparse, "new-" to fresh, "choose-" to choosing)
 
-        for ((sizeName, size) in sizes) for (theme in listOf(ThemeChoice.DARK, ThemeChoice.LIGHT)) for (screen in Screen.entries) {
+        for ((sizeName, size) in sizes) for (theme in listOf(ThemeChoice.DARK, ThemeChoice.LIGHT)) for (screen in Screen.entries) for ((stateName, state) in states) {
+            if (stateName.isNotEmpty() && (screen != Screen.LIVE && screen != Screen.CONDITIONS)) continue
             val scene = ImageComposeScene(size.first, size.second, Density(1f)) {
-                NrcTheme(theme) { ConsoleShell(frozen, console, screen) }
+                NrcTheme(theme) { ConsoleShell(state, console, screen) }
             }
             val image = try {
                 scene.render()
@@ -54,8 +74,8 @@ class ScreenRenderTest {
             }
             val pixels = Bitmap.makeFromImage(image)
             val colours = (0 until size.second step 7).flatMap { y -> (0 until size.first step 7).map { x -> pixels.getColor(x, y) } }.toSet()
-            assertTrue(colours.size > 5, "$screen is blank at $sizeName size")
-            File(output, "$sizeName-${theme.name.lowercase()}-${screen.name.lowercase()}.png")
+            assertTrue(colours.size > 5, "$stateName$screen is blank at $sizeName size")
+            File(output, "$sizeName-${theme.name.lowercase()}-$stateName${screen.name.lowercase()}.png")
                 .writeBytes(image.encodeToData(EncodedImageFormat.PNG)!!.bytes)
         }
     }

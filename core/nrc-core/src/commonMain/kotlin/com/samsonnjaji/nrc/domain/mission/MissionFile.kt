@@ -1,5 +1,6 @@
 package com.samsonnjaji.nrc.domain.mission
 
+import com.samsonnjaji.nrc.domain.robustness.EnvironmentScenario
 import com.samsonnjaji.nrc.domain.robustness.ExperimentSourceType
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.Serializable
@@ -20,7 +21,9 @@ data class MissionHeader(
     /** Where the frames came from, in words the operator sees. */
     val source: String,
     val frameCount: Int,
-    val durationMs: Long
+    val durationMs: Long,
+    /** The conditions it was recorded in, or null until the operator says. */
+    val condition: EnvironmentScenario? = null
 )
 
 data class LoadedMission(

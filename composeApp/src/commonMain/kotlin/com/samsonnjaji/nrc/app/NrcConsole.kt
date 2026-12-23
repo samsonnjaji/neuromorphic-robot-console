@@ -1,8 +1,6 @@
 package com.samsonnjaji.nrc.app
 
-import com.samsonnjaji.nrc.data.demo.DemoTelemetryEngine
 import com.samsonnjaji.nrc.data.platform.AppSettings
-import com.samsonnjaji.nrc.data.platform.ConnectionMode
 import com.samsonnjaji.nrc.data.platform.NrcApiClient
 import com.samsonnjaji.nrc.data.platform.NrcPlatform
 import com.samsonnjaji.nrc.data.platform.problem
@@ -19,11 +17,14 @@ import com.samsonnjaji.nrc.domain.mission.MissionRecording
 import com.samsonnjaji.nrc.domain.mission.summarize
 import com.samsonnjaji.nrc.domain.mission.toCsv
 import com.samsonnjaji.nrc.domain.model.RobotTelemetry
+import com.samsonnjaji.nrc.domain.robustness.ConditionReport
+import com.samsonnjaji.nrc.domain.robustness.EnvironmentScenario
 import com.samsonnjaji.nrc.domain.robustness.ExperimentSourceType
-import com.samsonnjaji.nrc.domain.robustness.InputProvenance
-import com.samsonnjaji.nrc.domain.robustness.RobustnessSweepReport
-import com.samsonnjaji.nrc.domain.robustness.runRobustnessSweep
+import com.samsonnjaji.nrc.domain.robustness.measureCondition
 import com.samsonnjaji.nrc.domain.robustness.toMarkdown
+import kotlin.random.Random
+import kotlin.time.Clock
+import kotlin.time.TimeSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -37,18 +38,17 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
-import kotlin.random.Random
-import kotlin.time.Clock
-import kotlin.time.TimeSource
 
 /**
  * Everything the console can do, independent of how it is drawn.
  *
- * Replay only selects which frames are shown. It never writes to the live source, so opening or stepping
- * through a recording cannot change the simulator's emergency-stop state.
+ * It only observes. Nothing here can command a robot, and replay never touches the live source.
  */
-class NrcConsole(private val scope: CoroutineScope, private val platform: NrcPlatform) {
-    private val simulator = DemoTelemetryEngine()
+class NrcConsole(
+    private val scope: CoroutineScope,
+    private val platform: NrcPlatform,
+    private val sourceFor: (NrcApiClient, String) -> NrcTelemetrySource = ::ApiTelemetrySource
+) {
     private val recorder = MissionRecorder()
 
     private var api: NrcApiClient? = null
@@ -63,9 +63,7 @@ class NrcConsole(private val scope: CoroutineScope, private val platform: NrcPla
         scope.launch {
             val saved = platform.store.runCatching { read(SETTINGS_FILE) }.getOrNull()
                 ?.let { runCatching { json.decodeFromString<AppSettings>(it) }.getOrNull() }
-            // Saved settings can predate a stricter rule; fall back to the simulator instead of failing to open.
-            val settings = (saved ?: platform.initialSettings)
-                .let { if (it.problem(platform.servedFrom) == null) it else it.copy(mode = ConnectionMode.SIMULATOR) }
+            val settings = saved ?: platform.initialSettings
             _state.update { it.copy(settings = settings) }
             connect(settings)
             refreshMissions()
@@ -92,21 +90,26 @@ class NrcConsole(private val scope: CoroutineScope, private val platform: NrcPla
         sourceJob?.cancel()
         source?.stop()
         api?.close()
-        api = if (settings.mode == ConnectionMode.SIMULATOR) null else NrcApiClient(settings.serverUrl, settings.accessToken)
-        val client = api
-        val next: NrcTelemetrySource = when {
-            client == null -> simulator
-            settings.mode == ConnectionMode.RELAY -> ApiTelemetrySource(client, settings.robotId, DemoTelemetryEngine())
-            else -> ApiTelemetrySource(client, settings.robotId)
-        }
+        // Saved settings can predate a stricter rule, so they are checked again before anything connects.
+        val problem = settings.problem(platform.servedFrom)
+        val client = if (problem == null) NrcApiClient(settings.serverUrl, settings.accessToken) else null
+        val next = client?.takeIf { settings.robotId.isNotEmpty() }?.let { sourceFor(it, settings.robotId) }
+        api = client
         source = next
         _state.update {
             it.copy(
-                liveFrames = emptyList(), stats = StreamStats(), linkError = null,
-                link = if (client == null) LinkStatus.SIMULATOR else LinkStatus.CONNECTING,
+                liveFrames = emptyList(), stats = StreamStats(),
+                linkError = problem.takeIf { settings.serverUrl.isNotEmpty() },
+                link = when {
+                    client == null -> LinkStatus.NOT_SET_UP
+                    next == null -> LinkStatus.NO_ROBOT
+                    else -> LinkStatus.CONNECTING
+                },
                 experiments = ExperimentsState(), robots = RobotsState()
             )
         }
+        if (client != null && next == null) refreshRobots()
+        if (next == null) return
         sourceJob = scope.launch {
             var lastFrame = TimeSource.Monotonic.markNow()
             var framesThisConnection = 0
@@ -119,14 +122,12 @@ class NrcConsole(private val scope: CoroutineScope, private val platform: NrcPla
                     onLiveFrame(snapshot)
                 }
             }
-            if (next is ApiTelemetrySource) {
-                launch { next.connection.collect { if (it != TelemetryConnectionState.CONNECTED) framesThisConnection = 0 } }
-                launch {
-                    while (isActive) {
-                        val status = linkStatus(next.connection.value, framesThisConnection, lastFrame.elapsedNow().inWholeMilliseconds)
-                        _state.update { it.copy(link = status, linkError = next.error.value, stats = next.stats.value) }
-                        delay(250)
-                    }
+            launch { next.connection.collect { if (it != TelemetryConnectionState.CONNECTED) framesThisConnection = 0 } }
+            launch {
+                while (isActive) {
+                    val status = linkStatus(next.connection.value, framesThisConnection, lastFrame.elapsedNow().inWholeMilliseconds)
+                    _state.update { it.copy(link = status, linkError = next.error.value, stats = next.stats.value) }
+                    delay(250)
                 }
             }
         }
@@ -149,17 +150,11 @@ class NrcConsole(private val scope: CoroutineScope, private val platform: NrcPla
         _state.update { it.copy(robots = it.robots.copy(loading = true, error = null)) }
         scope.launch {
             val result = remote(client) { client.robots() }
+            // The settings may have changed while the old server was answering.
+            if (api !== client) return@launch
             _state.update { it.copy(robots = RobotsState(error = result.exceptionOrNull()?.message, items = result.getOrNull())) }
         }
     }
-
-    // endregion
-    // region Simulator controls
-
-    fun setTargetSpeed(metersPerSecond: Float) = simulator.setTargetSpeed(metersPerSecond)
-    fun emergencyStop() = simulator.triggerEmergencyStop()
-    fun resetEmergencyStop() = simulator.resetEmergencyStop()
-    fun toggleDriving() = simulator.toggleMission()
 
     // endregion
     // region Missions
@@ -183,12 +178,8 @@ class NrcConsole(private val scope: CoroutineScope, private val platform: NrcPla
             name = "Mission ${formatTimestamp(now)}",
             createdAtUnixMs = now,
             robotId = settings.robotId,
-            sourceType = if (settings.mode == ConnectionMode.WATCH) ExperimentSourceType.PLATFORM_STREAM else ExperimentSourceType.SIMULATOR,
-            source = when (settings.mode) {
-                ConnectionMode.SIMULATOR -> "Built-in simulator"
-                ConnectionMode.RELAY -> "Built-in simulator, relayed through ${settings.serverUrl}"
-                ConnectionMode.WATCH -> "Live stream from ${settings.serverUrl}"
-            },
+            sourceType = ExperimentSourceType.PLATFORM_STREAM,
+            source = "Live stream from ${settings.serverUrl}",
             frameCount = captured.frameCount,
             durationMs = captured.durationMs
         )
@@ -237,6 +228,14 @@ class NrcConsole(private val scope: CoroutineScope, private val platform: NrcPla
         val mission = loadMission(id)
         _state.update { it.copy(player = Player(mission, mission.recording.summarize())) }
         runPlayer()
+    }
+
+    /** Labels a mission with the conditions it was recorded in; null removes the label. */
+    fun labelMission(id: String, condition: EnvironmentScenario?) = attempt("The condition could not be saved") {
+        val mission = loadMission(id)
+        saveMission(mission.header.copy(condition = condition), mission.recording)
+        // The report no longer matches the labels it was measured from.
+        clearReport()
     }
 
     fun deleteMission(id: String) = attempt("The mission could not be deleted") {
@@ -296,59 +295,45 @@ class NrcConsole(private val scope: CoroutineScope, private val platform: NrcPla
     }
 
     // endregion
-    // region Robustness
+    // region Conditions
 
-    /** What the frames on screen came from. Unknown details are stated as unknown, never filled in. */
-    fun provenance(): InputProvenance {
+    /** Measures every labelled mission of this robot, one condition at a time to bound memory. */
+    fun compareConditions(confidenceThreshold: Float) {
         val state = _state.value
-        val player = state.player
-        return when {
-            player != null -> InputProvenance(
-                player.mission.header.sourceType, "mission-${player.mission.header.id}", "not reported", "not reported"
-            )
-            state.settings.mode == ConnectionMode.WATCH ->
-                InputProvenance(ExperimentSourceType.PLATFORM_STREAM, state.settings.robotId, "not reported", "not reported")
-            else -> InputProvenance.SIMULATOR
-        }
-    }
-
-    fun runSweep(confidenceThreshold: Float) {
-        val state = _state.value
-        val player = state.player
-        val frames = player?.mission?.recording?.frames?.map { it.telemetry } ?: state.liveFrames
-        if (frames.isEmpty() || state.sweepRunning) return
-        val provenance = provenance()
-        _state.update { it.copy(sweepRunning = true) }
+        val missions = state.comparableMissions
+        if (missions.isEmpty() || state.comparing) return
+        _state.update { it.copy(comparing = true) }
         attempt("The comparison failed") {
             try {
                 val now = Clock.System.now().toEpochMilliseconds()
-                val report = withContext(Dispatchers.Default) {
-                    runRobustnessSweep(
-                        frames, "NRC-${newId(now)}", now,
-                        inputDescription = player?.mission?.header?.name ?: "Latest live telemetry",
-                        confidenceThreshold = confidenceThreshold,
-                        provenance = provenance
-                    )
+                val rows = EnvironmentScenario.entries.mapNotNull { condition ->
+                    val recordings = missions.filter { it.condition == condition }.map { loadMission(it.id).recording }
+                    if (recordings.isEmpty()) null
+                    else withContext(Dispatchers.Default) { measureCondition(condition, recordings, confidenceThreshold) }
                 }
-                _state.update { it.copy(sweep = report) }
+                val report = ConditionReport(
+                    id = "NRC-${newId(now)}", createdAtUnixMs = now, robotId = state.settings.robotId,
+                    confidenceThreshold = confidenceThreshold, missionNames = missions.map { it.name }, rows = rows
+                )
+                _state.update { it.copy(report = report) }
             } finally {
-                _state.update { it.copy(sweepRunning = false) }
+                _state.update { it.copy(comparing = false) }
             }
         }
     }
 
-    fun clearSweep() = _state.update { it.copy(sweep = null) }
+    fun clearReport() = _state.update { it.copy(report = null) }
 
-    fun exportReport(report: RobustnessSweepReport, asJson: Boolean) = attempt("The report could not be exported") {
+    fun exportReport(report: ConditionReport, asJson: Boolean) = attempt("The report could not be exported") {
         val saved = if (asJson) {
-            platform.saveFile("${report.experimentId}.json", "application/json", prettyJson.encodeToString(report))
+            platform.saveFile("${report.id}.json", "application/json", prettyJson.encodeToString(report))
         } else {
-            platform.saveFile("${report.experimentId}.md", "text/markdown", report.toMarkdown())
+            platform.saveFile("${report.id}.md", "text/markdown", report.toMarkdown())
         }
         if (saved) notify("Report exported.")
     }
 
-    fun publishReport(report: RobustnessSweepReport) {
+    fun publishReport(report: ConditionReport) {
         val client = api ?: return
         attempt("The report could not be published") {
             remote(client) { client.publishReport("Condition comparison ${formatTimestamp(report.createdAtUnixMs)}", report) }.getOrThrow()

@@ -8,13 +8,16 @@ import kotlinx.coroutines.flow.StateFlow
 /**
  * Read-only telemetry source consumed by the console.
  *
- * Sources may be local simulators or remote streams. Actuation remains a separate
- * capability and is intentionally not part of this interface.
+ * Actuation is a separate capability and is intentionally not part of this interface.
  */
 interface NrcTelemetrySource {
-    /** The latest snapshot, or null until a remote source has delivered one. */
+    /** The latest snapshot, or null until the source has delivered one. */
     val telemetry: StateFlow<RobotTelemetry?>
     val connection: StateFlow<TelemetryConnectionState>
+
+    /** Why the last connection attempt failed, in words for the operator. */
+    val error: StateFlow<String?>
+    val stats: StateFlow<StreamStats>
 
     fun start(scope: CoroutineScope)
     fun stop()

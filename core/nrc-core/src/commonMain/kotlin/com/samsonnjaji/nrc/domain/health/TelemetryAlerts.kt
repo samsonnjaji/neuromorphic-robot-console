@@ -24,23 +24,24 @@ fun evaluateAlerts(
     telemetry: RobotTelemetry,
     thresholds: AlertThresholds = AlertThresholds()
 ): List<TelemetryAlert> = buildList {
-    if (telemetry.emergencyStop) {
-        add(TelemetryAlert(AlertSeverity.CRITICAL, "Emergency stop is on", "Speed is held at zero until you reset it."))
+    if (telemetry.emergencyStop == true) {
+        add(TelemetryAlert(AlertSeverity.CRITICAL, "Emergency stop is on", "The robot reports that its emergency stop is engaged."))
     }
     val battery = telemetry.batteryPercent
-    if (battery <= thresholds.batteryCriticalPercent) {
+    if (battery != null && battery <= thresholds.batteryCriticalPercent) {
         add(TelemetryAlert(AlertSeverity.CRITICAL, "Battery critical", "$battery% left."))
-    } else if (battery <= thresholds.batteryWarningPercent) {
+    } else if (battery != null && battery <= thresholds.batteryWarningPercent) {
         add(TelemetryAlert(AlertSeverity.WARNING, "Battery low", "$battery% left."))
     }
     val latency = telemetry.inferenceLatencyMs
-    if (latency >= thresholds.latencyCriticalMs) {
+    if (latency != null && latency >= thresholds.latencyCriticalMs) {
         add(TelemetryAlert(AlertSeverity.CRITICAL, "Inference is very slow", "${latency.toInt()} ms per frame."))
-    } else if (latency >= thresholds.latencyWarningMs) {
+    } else if (latency != null && latency >= thresholds.latencyWarningMs) {
         add(TelemetryAlert(AlertSeverity.WARNING, "Inference is slow", "${latency.toInt()} ms per frame."))
     }
-    if (telemetry.cpuLoadPercent >= thresholds.cpuWarningPercent) {
-        add(TelemetryAlert(AlertSeverity.WARNING, "CPU load high", "${telemetry.cpuLoadPercent}% in use."))
+    val cpu = telemetry.cpuLoadPercent
+    if (cpu != null && cpu >= thresholds.cpuWarningPercent) {
+        add(TelemetryAlert(AlertSeverity.WARNING, "CPU load high", "$cpu% in use."))
     }
     val nearest = telemetry.lidar.minOfOrNull { it.distanceMeters }
     if (nearest != null && nearest < thresholds.obstacleWarningMeters) {

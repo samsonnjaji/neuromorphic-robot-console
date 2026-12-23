@@ -1,6 +1,5 @@
 package com.samsonnjaji.nrc.data.telemetry
 
-import com.samsonnjaji.nrc.data.demo.DemoTelemetryEngine
 import com.samsonnjaji.nrc.data.platform.NrcApiClient
 import com.samsonnjaji.nrc.data.transport.TelemetryConnectionState
 import com.samsonnjaji.nrc.domain.model.RobotTelemetry
@@ -17,20 +16,13 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlin.random.Random
-import kotlin.time.Clock
 
 data class StreamStats(val accepted: Long = 0, val rejected: Long = 0, val missed: Long = 0)
 
-/**
- * Read-only view of one robot through the Platform API.
- *
- * With [relay] set it also publishes that simulator's telemetry under the same robot ID, which exercises the
- * whole client, API and stream path without hardware. It is never a real robot connection.
- */
+/** Read-only view of one robot through the Platform API. */
 class ApiTelemetrySource(
     private val api: NrcApiClient,
-    private val robotId: String,
-    private val relay: DemoTelemetryEngine? = null
+    private val robotId: String
 ) : NrcTelemetrySource {
     private val _telemetry = MutableStateFlow<RobotTelemetry?>(null)
     override val telemetry: StateFlow<RobotTelemetry?> = _telemetry.asStateFlow()
@@ -39,28 +31,21 @@ class ApiTelemetrySource(
     override val connection: StateFlow<TelemetryConnectionState> = _connection.asStateFlow()
 
     private val _error = MutableStateFlow<String?>(null)
-    val error: StateFlow<String?> = _error.asStateFlow()
+    override val error: StateFlow<String?> = _error.asStateFlow()
 
     private val _stats = MutableStateFlow(StreamStats())
-    val stats: StateFlow<StreamStats> = _stats.asStateFlow()
+    override val stats: StateFlow<StreamStats> = _stats.asStateFlow()
 
     private var job: Job? = null
 
     override fun start(scope: CoroutineScope) {
         if (job?.isActive == true) return
-        job = scope.launch {
-            launch { receive() }
-            if (relay != null) {
-                relay.start(this)
-                launch { publish(relay) }
-            }
-        }
+        job = scope.launch { receive() }
     }
 
     override fun stop() {
         job?.cancel()
         job = null
-        relay?.stop()
         _connection.value = TelemetryConnectionState.DISCONNECTED
     }
 
@@ -98,30 +83,6 @@ class ApiTelemetrySource(
         val missed = if (previous < 0) 0 else envelope.sequence - previous - 1
         _stats.value = stats.copy(accepted = stats.accepted + 1, missed = stats.missed + missed)
         _telemetry.value = envelope.payload
-    }
-
-    private suspend fun publish(simulator: DemoTelemetryEngine) {
-        // Starts from the clock because the API rejects sequences below the last one it saw for this robot.
-        var sequence = Clock.System.now().toEpochMilliseconds() * 1_000L
-        simulator.telemetry.collect { snapshot ->
-            sequence += 1
-            try {
-                api.publishTelemetry(
-                    TelemetryEnvelope(
-                        robotId = robotId,
-                        sequence = sequence,
-                        timestampUnixMs = Clock.System.now().toEpochMilliseconds(),
-                        payload = snapshot.copy(sequence = sequence)
-                    )
-                )
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                // The receive loop reports the outage; this loop only avoids hammering a server that is down.
-                sequence -= 1
-                delay(1_000)
-            }
-        }
     }
 }
 

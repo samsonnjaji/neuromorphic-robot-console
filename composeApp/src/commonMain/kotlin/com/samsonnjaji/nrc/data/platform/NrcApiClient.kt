@@ -7,7 +7,8 @@ import com.samsonnjaji.nrc.api.model.ExperimentRecord
 import com.samsonnjaji.nrc.api.model.ExperimentRunRecord
 import com.samsonnjaji.nrc.api.model.RobotStatusRecord
 import com.samsonnjaji.nrc.api.model.TransitionExperimentRunRequest
-import com.samsonnjaji.nrc.domain.robustness.RobustnessSweepReport
+import com.samsonnjaji.nrc.domain.robustness.ConditionReport
+import com.samsonnjaji.nrc.domain.robustness.ExperimentSourceType
 import com.samsonnjaji.nrc.domain.transport.TelemetryEnvelope
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.HttpTimeout
@@ -52,30 +53,26 @@ class NrcApiClient(baseUrl: String, private val token: String = "") {
     suspend fun runs(experimentId: String): List<ExperimentRunRecord> =
         call(HttpMethod.Get, "/experiments/$experimentId/runs")
 
-    suspend fun publishTelemetry(envelope: TelemetryEnvelope) {
-        send(HttpMethod.Post, "/robots/${envelope.robotId.encodeURLPathPart()}/telemetry", json.encodeToString(envelope))
-    }
-
     /** Stores a finished comparison as an experiment with one completed run. */
-    suspend fun publishReport(name: String, report: RobustnessSweepReport): ExperimentRecord {
+    suspend fun publishReport(name: String, report: ConditionReport): ExperimentRecord {
         val experiment: ExperimentRecord = call(
             HttpMethod.Post, "/experiments",
             json.encodeToString(
                 CreateExperimentRequest(
                     name = name,
-                    description = report.inputDescription,
+                    description = "Measured from ${report.missionNames.size} recorded missions.",
                     scenario = ALL_CONDITIONS,
-                    sourceType = report.sourceType.name,
-                    sourceId = report.sourceId,
-                    modelIdentifier = report.modelIdentifier,
-                    modelVersion = report.modelVersion
+                    sourceType = ExperimentSourceType.PLATFORM_STREAM.name,
+                    sourceId = report.robotId,
+                    modelIdentifier = NOT_REPORTED,
+                    modelVersion = NOT_REPORTED
                 )
             )
         )
         val configuration = buildJsonObject {
-            put("localExperimentId", report.experimentId)
+            put("reportId", report.id)
             put("confidenceThreshold", report.confidenceThreshold)
-            put("frameCount", report.frameCount)
+            put("missionCount", report.missionNames.size)
         }
         val run: ExperimentRunRecord = call(
             HttpMethod.Post, "/experiments/${experiment.id}/runs",
@@ -84,7 +81,7 @@ class NrcApiClient(baseUrl: String, private val token: String = "") {
         transition(run.id, TransitionExperimentRunRequest("RUNNING"))
         transition(
             run.id,
-            TransitionExperimentRunRequest("COMPLETED", resultSummary = json.encodeToJsonElement(RobustnessSweepReport.serializer(), report).jsonObject)
+            TransitionExperimentRunRequest("COMPLETED", resultSummary = json.encodeToJsonElement(ConditionReport.serializer(), report).jsonObject)
         )
         return experiment
     }
@@ -143,6 +140,9 @@ class NrcApiClient(baseUrl: String, private val token: String = "") {
     companion object {
         /** Scenario value for a run that covers every environment profile. */
         const val ALL_CONDITIONS = "ALL_CONDITIONS"
+
+        /** Telemetry does not say which model produced the detections. */
+        private const val NOT_REPORTED = "not reported"
 
         val json = Json {
             encodeDefaults = true

@@ -29,8 +29,9 @@ data class RobotStatusRecord(
     val robotId: String,
     val lastSequence: Long,
     val lastReceivedAtUnixMs: Long,
-    val batteryPercent: Int,
-    val emergencyStop: Boolean
+    /** Null when the robot does not report it. */
+    val batteryPercent: Int? = null,
+    val emergencyStop: Boolean? = null
 )
 
 @Serializable

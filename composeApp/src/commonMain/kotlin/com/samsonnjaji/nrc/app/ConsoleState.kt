@@ -10,9 +10,9 @@ import com.samsonnjaji.nrc.domain.mission.MissionHeader
 import com.samsonnjaji.nrc.domain.mission.MissionSummary
 import com.samsonnjaji.nrc.domain.mission.frameIndexAt
 import com.samsonnjaji.nrc.domain.model.RobotTelemetry
-import com.samsonnjaji.nrc.domain.robustness.RobustnessSweepReport
+import com.samsonnjaji.nrc.domain.robustness.ConditionReport
 
-enum class LinkStatus { SIMULATOR, CONNECTING, WAITING, LIVE, STALE, OFFLINE }
+enum class LinkStatus { NOT_SET_UP, NO_ROBOT, CONNECTING, WAITING, LIVE, STALE, OFFLINE }
 
 data class RecordingProgress(val frameCount: Int = 0, val durationMs: Long = 0)
 
@@ -51,8 +51,8 @@ data class ConsoleState(
     val recording: RecordingProgress? = null,
     val missions: List<MissionHeader> = emptyList(),
     val player: Player? = null,
-    val sweep: RobustnessSweepReport? = null,
-    val sweepRunning: Boolean = false,
+    val report: ConditionReport? = null,
+    val comparing: Boolean = false,
     val experiments: ExperimentsState = ExperimentsState(),
     val robots: RobotsState = RobotsState(),
     val notice: String? = null
@@ -64,7 +64,9 @@ data class ConsoleState(
             open.mission.recording.frames.subList((end - HISTORY_FRAMES).coerceAtLeast(0), end).map { it.telemetry }
         } ?: liveFrames
 
-    val simulatorControls: Boolean get() = link == LinkStatus.SIMULATOR
+    /** Missions a condition comparison can use: labelled ones of the robot on screen. */
+    val comparableMissions: List<MissionHeader>
+        get() = missions.filter { it.condition != null && it.robotId == settings.robotId }
 
     companion object {
         /** Thirty seconds at 10 Hz. */

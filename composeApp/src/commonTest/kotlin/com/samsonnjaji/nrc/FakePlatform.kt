@@ -4,7 +4,7 @@ import com.samsonnjaji.nrc.data.platform.AppSettings
 import com.samsonnjaji.nrc.data.platform.DocumentStore
 import com.samsonnjaji.nrc.data.platform.NrcPlatform
 
-class FakePlatform(override val initialSettings: AppSettings = AppSettings()) : NrcPlatform {
+class FakePlatform(override val initialSettings: AppSettings = CONNECTED_SETTINGS) : NrcPlatform {
     val documents = mutableMapOf<String, String>()
     val exported = mutableMapOf<String, String>()
     var fileToOpen: String? = null

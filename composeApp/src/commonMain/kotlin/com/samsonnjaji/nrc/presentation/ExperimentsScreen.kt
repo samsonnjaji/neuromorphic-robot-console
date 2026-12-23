@@ -10,20 +10,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.unit.dp
 import com.samsonnjaji.nrc.api.model.ExperimentRunRecord
 import com.samsonnjaji.nrc.app.ConsoleState
+import com.samsonnjaji.nrc.app.LinkStatus
 import com.samsonnjaji.nrc.app.NrcConsole
 import com.samsonnjaji.nrc.app.formatTimestamp
-import com.samsonnjaji.nrc.data.platform.ConnectionMode
 import com.samsonnjaji.nrc.data.platform.NrcApiClient
+import com.samsonnjaji.nrc.domain.robustness.ConditionReport
 import com.samsonnjaji.nrc.domain.robustness.EnvironmentScenario
-import com.samsonnjaji.nrc.domain.robustness.RobustnessSweepReport
 
 @Composable
 fun ExperimentsScreen(state: ConsoleState, console: NrcConsole, openSettings: () -> Unit) {
     PageTitle("Experiments", "Shared records on your NRC server: published comparisons and runs created by the edge gateway.")
-    if (state.settings.mode == ConnectionMode.SIMULATOR) {
+    if (state.link == LinkStatus.NOT_SET_UP) {
         Panel("Connect a server to share experiments") {
             Text(
-                "The simulator works on its own. To publish results and see your team's experiments, connect to an NRC server.",
+                "Connect to an NRC server to publish results and see your team's experiments.",
                 style = MaterialTheme.typography.bodyMedium
             )
             PrimaryButton("Open settings", openSettings)
@@ -67,9 +67,9 @@ private fun Run(run: ExperimentRunRecord) {
     if (run.failureReason.isNotBlank()) Problem(run.failureReason)
     val summary = run.resultSummary ?: return
     val report = remember(summary) {
-        runCatching { NrcApiClient.json.decodeFromJsonElement(RobustnessSweepReport.serializer(), summary) }.getOrNull()
+        runCatching { NrcApiClient.json.decodeFromJsonElement(ConditionReport.serializer(), summary) }.getOrNull()
     }
-    if (report != null) SweepResult(report) else summary.forEach { (name, value) -> Quiet("$name: $value") }
+    if (report != null) ReportResult(report) else summary.forEach { (name, value) -> Quiet("$name: $value") }
 }
 
 private fun scenarioName(value: String): String = when (value) {

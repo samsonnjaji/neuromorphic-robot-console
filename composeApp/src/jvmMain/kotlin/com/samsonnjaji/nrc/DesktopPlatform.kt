@@ -1,7 +1,6 @@
 package com.samsonnjaji.nrc
 
 import com.samsonnjaji.nrc.data.platform.AppSettings
-import com.samsonnjaji.nrc.data.platform.ConnectionMode
 import com.samsonnjaji.nrc.data.platform.FileDocumentStore
 import com.samsonnjaji.nrc.data.platform.NrcPlatform
 import kotlinx.coroutines.Dispatchers
@@ -15,12 +14,11 @@ class DesktopPlatform : NrcPlatform {
         System.getenv("NRC_DATA_DIR")?.takeIf { it.isNotBlank() } ?: "${System.getProperty("user.home")}/.nrc"
     )
 
-    /** NRC_API_BASE_URL keeps the documented relay test working; saved settings take over afterwards. */
+    /** Lets a managed installation preset the server; saved settings take over afterwards. */
     override val initialSettings: AppSettings = System.getenv("NRC_API_BASE_URL")?.takeIf { it.isNotBlank() }?.let {
         AppSettings(
-            mode = ConnectionMode.RELAY,
             serverUrl = it,
-            robotId = System.getenv("NRC_ROBOT_ID")?.takeIf(String::isNotBlank) ?: "nrc-desktop-relay",
+            robotId = System.getenv("NRC_ROBOT_ID").orEmpty(),
             accessToken = System.getenv("NRC_API_TOKEN").orEmpty()
         )
     } ?: AppSettings()

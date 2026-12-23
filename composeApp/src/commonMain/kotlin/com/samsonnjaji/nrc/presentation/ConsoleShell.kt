@@ -93,7 +93,7 @@ fun ConsoleShell(state: ConsoleState, console: NrcConsole, startScreen: Screen =
                             ) {
                                 when (screen) {
                                     Screen.LIVE -> LiveScreen(state, console) { screen = Screen.SETTINGS }
-                                    Screen.CONDITIONS -> ConditionsScreen(state, console)
+                                    Screen.CONDITIONS -> ConditionsScreen(state, console) { screen = Screen.MISSIONS }
                                     Screen.MISSIONS -> MissionsScreen(state, console) { screen = Screen.LIVE }
                                     Screen.EXPERIMENTS -> ExperimentsScreen(state, console) { screen = Screen.SETTINGS }
                                     Screen.SETTINGS -> SettingsScreen(state, console)
@@ -158,7 +158,7 @@ private fun BottomNavigation(selected: Screen, onSelect: (Screen) -> Unit) {
     }
 }
 
-/** Always on screen: which robot this is, whether the data is live, and the stop. */
+/** Always on screen: which robot this is and whether the data is live. */
 @Composable
 private fun StatusBar(state: ConsoleState, console: NrcConsole, wide: Boolean) {
     Row(
@@ -167,7 +167,7 @@ private fun StatusBar(state: ConsoleState, console: NrcConsole, wide: Boolean) {
     ) {
         Column(Modifier.weight(1f)) {
             Text(
-                if (state.simulatorControls) "Simulated robot" else state.settings.robotId,
+                state.settings.robotId.ifEmpty { "No robot chosen" },
                 style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis
             )
             LinkLine(state)
@@ -178,23 +178,17 @@ private fun StatusBar(state: ConsoleState, console: NrcConsole, wide: Boolean) {
         } else {
             SecondaryButton("Stop ${formatDuration(recording.durationMs)}", console::stopRecording)
         }
-        if (state.simulatorControls) {
-            if (state.liveFrames.lastOrNull()?.emergencyStop == true) {
-                SecondaryButton("Reset stop", console::resetEmergencyStop)
-            } else {
-                StopButton(if (wide) "Emergency stop" else "E-stop", console::emergencyStop, Modifier.semantics { contentDescription = "Emergency stop" })
-            }
-        }
     }
 }
 
 @Composable
 private fun LinkLine(state: ConsoleState) {
     val (text, fault) = when (state.link) {
-        LinkStatus.SIMULATOR -> "No hardware connected" to false
+        LinkStatus.NOT_SET_UP -> "No server connected" to (state.linkError != null)
+        LinkStatus.NO_ROBOT -> "Choose which robot to watch" to false
         LinkStatus.CONNECTING -> "Connecting" to false
         LinkStatus.WAITING -> "Connected, waiting for telemetry" to false
-        LinkStatus.LIVE -> (if (state.settings.mode == com.samsonnjaji.nrc.data.platform.ConnectionMode.RELAY) "Live relay of simulated data" else "Live, read-only") to false
+        LinkStatus.LIVE -> "Live, read-only" to false
         LinkStatus.STALE -> "No new telemetry, showing the last frame" to true
         LinkStatus.OFFLINE -> "Offline, reconnecting" to true
     }
@@ -202,7 +196,7 @@ private fun LinkLine(state: ConsoleState) {
         Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
         horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically
     ) {
-        val solid = state.link == LinkStatus.LIVE || state.link == LinkStatus.SIMULATOR || fault
+        val solid = state.link == LinkStatus.LIVE || fault
         Box(Modifier.size(8.dp).clip(CircleShape).background(if (fault) colors.fault else if (solid) colors.ink else colors.line))
         Text(
             text, color = if (fault) colors.fault else colors.quiet, maxLines = 1, overflow = TextOverflow.Ellipsis,

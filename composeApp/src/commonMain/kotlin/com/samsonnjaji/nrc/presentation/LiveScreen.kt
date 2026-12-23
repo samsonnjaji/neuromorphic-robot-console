@@ -7,16 +7,15 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -35,16 +34,31 @@ fun LiveScreen(state: ConsoleState, console: NrcConsole, openSettings: () -> Uni
     val frames = state.frames
     val latest = frames.lastOrNull()
     if (latest == null) {
-        Panel("No telemetry yet") {
-            Text(
-                state.linkError ?: if (state.link == LinkStatus.WAITING) {
-                    "The server is reachable, but ${state.settings.robotId} has not sent anything. Check the robot ID, or start the robot's publisher."
-                } else {
-                    "Connecting to ${state.settings.serverUrl}."
-                },
-                style = MaterialTheme.typography.bodyMedium
-            )
-            SecondaryButton("Open settings", openSettings)
+        val robot = state.settings.robotId
+        when (state.link) {
+            LinkStatus.NOT_SET_UP -> Panel("Connect your NRC server") {
+                state.linkError?.let { Problem(it) }
+                Text(
+                    "NRC shows live telemetry that your robot sends to an NRC server. Enter the server address and access token to begin.",
+                    Modifier.widthIn(max = 640.dp), style = MaterialTheme.typography.bodyMedium
+                )
+                PrimaryButton("Connect a server", openSettings)
+            }
+            LinkStatus.NO_ROBOT -> Panel("Choose a robot") {
+                RobotList(state, console)
+                if (state.robots.error != null) PrimaryButton("Open settings", openSettings)
+            }
+            else -> Panel("No telemetry yet") {
+                Text(
+                    state.linkError ?: if (state.link == LinkStatus.WAITING) {
+                        "The server is reachable, but $robot has not sent anything. Check the robot ID, or start the edge gateway on the robot."
+                    } else {
+                        "Connecting to ${state.settings.serverUrl}."
+                    },
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                SecondaryButton("Open settings", openSettings)
+            }
         }
         return
     }
@@ -60,7 +74,6 @@ fun LiveScreen(state: ConsoleState, console: NrcConsole, openSettings: () -> Uni
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(PanelGap)) {
                     RangePanel(frames, latest)
                     ReadingsPanel(frames, latest)
-                    if (state.simulatorControls && state.player == null) DrivePanel(latest, console)
                 }
             }
         } else {
@@ -75,7 +88,6 @@ fun LiveScreen(state: ConsoleState, console: NrcConsole, openSettings: () -> Uni
                     CameraPanel(frames, latest)
                 }
                 ReadingsPanel(frames, latest)
-                if (state.simulatorControls && state.player == null) DrivePanel(latest, console)
                 if (!sideBySide) RangePanel(frames, latest)
                 NetworkPanel(frames)
             }
@@ -102,41 +114,54 @@ private fun Alerts(latest: RobotTelemetry) {
 
 @Composable
 private fun CameraPanel(frames: List<RobotTelemetry>, latest: RobotTelemetry) {
-    Panel("Event camera", aside = "${(latest.eventRateHz / 1000f).fixed(1)}k events/s") {
+    Panel("Event camera", aside = latest.eventRateHz?.let(::eventRate)) {
+        if (latest.eventRateHz == null && latest.events.isEmpty()) {
+            Quiet("This robot does not report an event camera.")
+            Detections(latest)
+            return@Panel
+        }
         EventScope(frames)
         Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
             Text("■ Getting brighter", color = colors.on, style = MaterialTheme.typography.bodySmall)
             Text("■ Getting darker", color = colors.off, style = MaterialTheme.typography.bodySmall)
         }
-        if (latest.detections.isEmpty()) {
-            Quiet("Nothing detected in view.")
-        } else {
-            latest.detections.forEach { detection ->
-                val degrees = detection.bearingDegrees.roundToInt()
-                val direction = when {
-                    degrees > 0 -> "$degrees° right"
-                    degrees < 0 -> "${abs(degrees)}° left"
-                    else -> "straight ahead"
-                }
-                Row(
-                    Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
-                    horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(detection.label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-                    Quiet(direction)
-                    ShareBar(detection.confidence, Modifier.weight(0.7f))
-                    Text("${(detection.confidence * 100).roundToInt()}% sure", style = MaterialTheme.typography.bodyMedium.merge(Figures))
-                }
+        Detections(latest)
+    }
+}
+
+@Composable
+private fun Detections(latest: RobotTelemetry) {
+    val detections = latest.detections
+    if (detections == null) return Quiet("This robot does not report detections.")
+    if (detections.isEmpty()) return Quiet("Nothing detected in view.")
+    detections.forEach { detection ->
+        Row(
+            Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
+            horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(detection.label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+            detection.bearingDegrees?.roundToInt()?.let { degrees ->
+                Quiet(
+                    when {
+                        degrees > 0 -> "$degrees° right"
+                        degrees < 0 -> "${abs(degrees)}° left"
+                        else -> "straight ahead"
+                    }
+                )
             }
+            ShareBar(detection.confidence, Modifier.weight(0.7f))
+            Text("${(detection.confidence * 100).roundToInt()}% sure", style = MaterialTheme.typography.bodyMedium.merge(Figures))
         }
     }
 }
 
 @Composable
 private fun RangePanel(frames: List<RobotTelemetry>, latest: RobotTelemetry) {
-    Panel("LiDAR and path", aside = "${latest.lidar.size} returns") {
+    val hasPath = latest.xMeters != null && latest.yMeters != null && latest.headingRadians != null
+    Panel("LiDAR and path", aside = if (latest.lidar.isEmpty()) null else "${latest.lidar.size} returns") {
+        if (latest.lidar.isEmpty() && !hasPath) return@Panel Quiet("This robot does not report LiDAR or odometry.")
         RangeScope(frames)
-        Quiet("Heading is up. The line is the path of the last 30 seconds.")
+        Quiet(if (hasPath) "Heading is up. The line is the path of the last 30 seconds." else "Heading is up. This robot does not report its position.")
     }
 }
 
@@ -151,34 +176,28 @@ private fun NetworkPanel(frames: List<RobotTelemetry>) {
 private fun ReadingsPanel(frames: List<RobotTelemetry>, latest: RobotTelemetry) {
     Panel("Readings") {
         Column {
-            Reading("Speed", "${latest.linearVelocityMps.fixed(2)} m/s", frames.map { it.linearVelocityMps })
-            Reading("Inference", "${latest.inferenceLatencyMs.fixed(1)} ms", frames.map { it.inferenceLatencyMs })
-            Reading("Event rate", "${(latest.eventRateHz / 1000f).fixed(1)}k/s", frames.map { it.eventRateHz.toFloat() })
-            Reading("CPU", "${latest.cpuLoadPercent}%", frames.map { it.cpuLoadPercent.toFloat() })
-            Reading("Battery", "${latest.batteryPercent}%")
-            Reading("Turn rate", "${latest.angularVelocityRadS.fixed(2)} rad/s", frames.map { it.angularVelocityRadS }, floor = null)
+            Measured("Speed", frames, { "${it.fixed(2)} m/s" }) { it.linearVelocityMps }
+            Measured("Turn rate", frames, { "${it.fixed(2)} rad/s" }, floor = null) { it.angularVelocityRadS }
+            Measured("Inference", frames, { "${it.fixed(1)} ms" }) { it.inferenceLatencyMs }
+            Measured("Event rate", frames, { eventRate(it.toInt()) }) { it.eventRateHz?.toFloat() }
+            Measured("CPU", frames, { "${it.roundToInt()}%" }) { it.cpuLoadPercent?.toFloat() }
+            Measured("Battery", frames, { "${it.roundToInt()}%" }) { it.batteryPercent?.toFloat() }
+            Reading("Emergency stop", when (latest.emergencyStop) { true -> "On"; false -> "Off"; null -> NOT_REPORTED })
         }
         Quiet(
-            "Position ${latest.xMeters.fixed(2)}, ${latest.yMeters.fixed(2)} m. Acceleration " +
-                "${latest.imu.accelerationX.fixed(2)}, ${latest.imu.accelerationY.fixed(2)}, ${latest.imu.accelerationZ.fixed(2)} m/s². " +
+            listOfNotNull(
+                latest.xMeters?.let { x -> latest.yMeters?.let { y -> "Position ${x.fixed(2)}, ${y.fixed(2)} m." } },
+                latest.imu?.let { "Acceleration ${it.accelerationX.fixed(2)}, ${it.accelerationY.fixed(2)}, ${it.accelerationZ.fixed(2)} m/s²." },
                 "Frame ${latest.sequence}."
+            ).joinToString(" ")
         )
     }
 }
 
 @Composable
-private fun DrivePanel(latest: RobotTelemetry, console: NrcConsole) {
-    Panel("Drive the simulator", aside = "${latest.targetSpeedMps.fixed(2)} m/s target") {
-        Slider(
-            value = latest.targetSpeedMps,
-            onValueChange = console::setTargetSpeed,
-            valueRange = 0f..0.5f,
-            enabled = !latest.emergencyStop,
-            modifier = Modifier.semantics { contentDescription = "Target speed" }
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            SecondaryButton(if (latest.missionRunning) "Pause driving" else "Resume driving", console::toggleDriving, enabled = !latest.emergencyStop)
-            Quiet("Only the simulator responds. NRC never sends commands to a robot.", Modifier.weight(1f))
-        }
-    }
-}
+private fun Measured(
+    label: String, frames: List<RobotTelemetry>, format: (Float) -> String, floor: Float? = 0f, value: (RobotTelemetry) -> Float?
+) = Reading(label, value(frames.last())?.let(format) ?: NOT_REPORTED, frames.mapNotNull(value), floor)
+
+private const val NOT_REPORTED = "Not reported"
+private fun eventRate(perSecond: Int): String = if (perSecond < 1000) "$perSecond events/s" else "${(perSecond / 1000f).fixed(1)}k events/s"
