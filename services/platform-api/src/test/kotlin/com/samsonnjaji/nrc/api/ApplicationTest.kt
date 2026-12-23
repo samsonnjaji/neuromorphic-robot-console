@@ -26,8 +26,11 @@ class ApplicationTest {
         val wasm = client.get("/0a1b.wasm") { header(HttpHeaders.AcceptEncoding, "gzip") }
         assertEquals("gzip", wasm.headers[HttpHeaders.ContentEncoding])
         assertEquals("max-age=31536000, public", wasm.headers[HttpHeaders.CacheControl])
-        // index.html names the current files, so it must not be cached for long.
-        assertEquals(null, client.get("/index.html").headers[HttpHeaders.CacheControl])
+        // These name the current .wasm files, so no cache may keep them past an update.
+        web.resolve("composeApp.js").writeText("load('0a1b.wasm')")
+        listOf("/index.html", "/composeApp.js").forEach {
+            assertEquals("no-cache", client.get(it).headers[HttpHeaders.CacheControl], it)
+        }
         web.deleteRecursively()
     }
 

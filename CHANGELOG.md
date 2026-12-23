@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- Setup for a free server on Render with a Supabase database.
+
+### Fixed
+
+- After a server update behind a CDN such as Cloudflare, the web app could ask for files that no longer exist. Caches now check for a new version each time.
+
 ## 1.1.1
 
 ### Fixed
