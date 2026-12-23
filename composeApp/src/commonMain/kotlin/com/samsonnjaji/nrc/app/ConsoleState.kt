@@ -1,0 +1,73 @@
+package com.samsonnjaji.nrc.app
+
+import com.samsonnjaji.nrc.api.model.ExperimentRecord
+import com.samsonnjaji.nrc.api.model.ExperimentRunRecord
+import com.samsonnjaji.nrc.api.model.RobotStatusRecord
+import com.samsonnjaji.nrc.data.platform.AppSettings
+import com.samsonnjaji.nrc.data.telemetry.StreamStats
+import com.samsonnjaji.nrc.domain.mission.LoadedMission
+import com.samsonnjaji.nrc.domain.mission.MissionHeader
+import com.samsonnjaji.nrc.domain.mission.MissionSummary
+import com.samsonnjaji.nrc.domain.mission.frameIndexAt
+import com.samsonnjaji.nrc.domain.model.RobotTelemetry
+import com.samsonnjaji.nrc.domain.robustness.RobustnessSweepReport
+
+enum class LinkStatus { SIMULATOR, CONNECTING, WAITING, LIVE, STALE, OFFLINE }
+
+data class RecordingProgress(val frameCount: Int = 0, val durationMs: Long = 0)
+
+data class Player(
+    val mission: LoadedMission,
+    val summary: MissionSummary?,
+    val positionMs: Long = 0,
+    val playing: Boolean = true,
+    val speed: Float = 1f
+) {
+    val durationMs: Long get() = mission.recording.durationMs
+    val frameIndex: Int get() = mission.recording.frameIndexAt(positionMs)
+}
+
+data class ExperimentsState(
+    val loading: Boolean = false,
+    val error: String? = null,
+    val items: List<ExperimentRecord> = emptyList(),
+    val selectedId: String? = null,
+    val runs: List<ExperimentRunRecord>? = null
+)
+
+data class RobotsState(
+    val loading: Boolean = false,
+    val error: String? = null,
+    val items: List<RobotStatusRecord>? = null
+)
+
+data class ConsoleState(
+    val settings: AppSettings,
+    val link: LinkStatus = LinkStatus.CONNECTING,
+    val linkError: String? = null,
+    val stats: StreamStats = StreamStats(),
+    /** The most recent live snapshots, oldest first. */
+    val liveFrames: List<RobotTelemetry> = emptyList(),
+    val recording: RecordingProgress? = null,
+    val missions: List<MissionHeader> = emptyList(),
+    val player: Player? = null,
+    val sweep: RobustnessSweepReport? = null,
+    val sweepRunning: Boolean = false,
+    val experiments: ExperimentsState = ExperimentsState(),
+    val robots: RobotsState = RobotsState(),
+    val notice: String? = null
+) {
+    /** What the console shows: the replay while one is open, otherwise live telemetry. */
+    val frames: List<RobotTelemetry>
+        get() = player?.let { open ->
+            val end = open.frameIndex + 1
+            open.mission.recording.frames.subList((end - HISTORY_FRAMES).coerceAtLeast(0), end).map { it.telemetry }
+        } ?: liveFrames
+
+    val simulatorControls: Boolean get() = link == LinkStatus.SIMULATOR
+
+    companion object {
+        /** Thirty seconds at 10 Hz. */
+        const val HISTORY_FRAMES = 300
+    }
+}

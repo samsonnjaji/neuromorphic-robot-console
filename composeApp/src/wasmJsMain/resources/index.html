@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>NRC</title>
+    <link rel="icon" href="nrc.png">
+    <style>
+        html, body, #nrc { width: 100%; height: 100%; margin: 0; overflow: hidden; }
+        body { background: #1B1F24; color: #ECEFF2; font: 16px system-ui, sans-serif; }
+        #loading { position: fixed; inset: 0; display: grid; place-items: center; z-index: -1; }
+        @media (prefers-color-scheme: light) { body { background: #E3E6E9; color: #1A1E23; } }
+    </style>
+</head>
+<body>
+    <div id="loading">Loading NRC</div>
+    <div id="nrc"></div>
+    <noscript>NRC needs JavaScript and WebAssembly.</noscript>
+    <script src="composeApp.js"></script>
+</body>
+</html>

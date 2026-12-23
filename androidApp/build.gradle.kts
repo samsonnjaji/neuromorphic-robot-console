@@ -17,7 +17,19 @@ android {
         minSdk = 26
         targetSdk = 36
         versionCode = 1
-        versionName = "0.2.0"
+        versionName = rootProject.version.toString()
+    }
+
+    // The release key stays with its owner; without it the release build is left unsigned.
+    val keystore = providers.environmentVariable("NRC_ANDROID_KEYSTORE").orNull
+    if (keystore != null) {
+        signingConfigs.create("release") {
+            storeFile = file(keystore)
+            storePassword = providers.environmentVariable("NRC_ANDROID_KEYSTORE_PASSWORD").get()
+            keyAlias = providers.environmentVariable("NRC_ANDROID_KEY_ALIAS").get()
+            keyPassword = providers.environmentVariable("NRC_ANDROID_KEY_PASSWORD").get()
+        }
+        buildTypes.getByName("release").signingConfig = signingConfigs.getByName("release")
     }
 }
 
