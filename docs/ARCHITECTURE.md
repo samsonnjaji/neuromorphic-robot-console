@@ -50,9 +50,9 @@ This document describes the current Kotlin application and local platform API. T
 
 ## Current data flow
 
-`DemoTelemetryEngine` in `composeApp` generates a 10 Hz `RobotTelemetry` stream and exposes it through `StateFlow`. The shared Compose UI observes the stream. When mission capture is enabled, snapshots are passed to `MissionRecorder` in `nrc-core`, which stores bounded `RecordedTelemetryFrame` entries with offsets relative to the start of capture. Replay publishes those snapshots back into the simulator telemetry state flow while the simulator loop is paused.
+`DemoTelemetryEngine` in `composeApp` generates a 10 Hz `RobotTelemetry` stream and exposes it through `StateFlow`. The shared Compose UI observes the stream. When mission capture is enabled, snapshots are passed to `MissionRecorder` in `nrc-core`, which stores bounded `RecordedTelemetryFrame` entries with offsets relative to the start of capture. Missions are saved as versioned JSONL files (`MissionFile`), and replay only selects which frames the screens show.
 
-The `RobustnessLabEngine` in `nrc-core` applies a selected `EnvironmentScenario` to a snapshot using `RobustnessEvaluator`. The evaluator creates a deterministic stressed copy of the telemetry, then produces a `StressTestReport` with sensor retention, event-noise, detection-confidence and inference-latency comparisons. The current stress coefficients are illustrative, not calibrated atmospheric or sensor-physics models, and their confidence values are not ground-truth accuracy metrics.
+`runRobustnessSweep` in `nrc-core` applies every `EnvironmentScenario` to a set of frames using `RobustnessEvaluator`. The evaluator creates a deterministic stressed copy of the telemetry, then compares sensor retention, event noise, detection confidence and inference latency. The stress coefficients are illustrative, not calibrated atmospheric or sensor-physics models, and the confidence values are not ground-truth accuracy metrics.
 
 ## Local API data flow
 
@@ -60,18 +60,20 @@ The Ktor API is a separate JVM process. It exposes experiment/run/recording rout
 
 Telemetry ingestion is validated by `TelemetryStreamGuard` for schema version, message type, robot identity, matching envelope/payload sequence and timestamp. Accepted snapshots are published through a bounded in-memory `TelemetryHub` to connected WebSocket subscribers. This live stream is not a durable recording store. Binary artifacts are uploaded directly to S3-compatible object storage using short-lived presigned URLs; PostgreSQL stores their metadata and verification state. The API reads completed objects to verify byte count and SHA-256 before allowing a download URL.
 
-## Desktop API relay test mode
+## Connection modes
 
-The default desktop launch uses the standalone simulator, preserving the original interactive controls and mission recording. If `NRC_API_BASE_URL` is set, the JVM desktop entry point creates `ApiRelayTelemetrySource`. That source runs the synthetic demo engine, publishes each snapshot to `POST /api/v1/robots/{robotId}/telemetry`, then consumes the corresponding WebSocket stream. The dashboard displays the received telemetry in a read-only mode with the explicit label `API RELAY · SYNTHETIC`.
+Every client starts on the built-in simulator. In Settings it can instead watch one robot through a server (read-only), or relay the simulator through a server: `ApiTelemetrySource` then publishes each snapshot to `POST /api/v1/robots/{robotId}/telemetry` and shows what comes back on the WebSocket stream. On desktop, `NRC_API_BASE_URL` selects relay mode at launch.
 
-This mode validates the desktop → REST API → WebSocket → desktop path. It is not a real robot connection, and it does not enable actuation. Android currently remains in standalone simulator mode.
+Relay mode exercises the client, REST API and WebSocket path. It is not a real robot connection, and no mode enables actuation.
 
 ## Current code layout
 
 - `core/nrc-core`: independent Kotlin Multiplatform domain models, telemetry validation, safety-envelope logic, mission recording, robustness evaluation, transport interfaces and core tests.
-- `composeApp`: shared Compose presentation, dashboard, simulator source and current application wiring; JVM desktop entry point and API relay source.
+- `composeApp`: shared Compose screens, `NrcConsole`, simulator and API telemetry sources; desktop and web entry points.
 - `androidApp`: Android-specific application shell that consumes `composeApp`.
 - `services/platform-api`: Ktor service, experiment/run/recording/artifact repositories, S3-compatible object storage adapter, telemetry fan-out, Flyway migrations and API tests.
+- `services/edge-gateway`: Python gateway for read-only MCAP import and ROS 2 capture.
+- `deploy/server`: container image and Compose file for a shared server.
 - `deploy/local`: local PostgreSQL + RustFS Compose configuration and PowerShell instructions.
 - `docs/api`: OpenAPI 3.1 document and API reference.
 - `schemas`: versioned JSON contracts and positive/negative fixtures.
@@ -79,6 +81,6 @@ This mode validates the desktop → REST API → WebSocket → desktop path. It 
 
 ## Not yet implemented
 
-Authentication, tenant boundaries, desktop/Android artifact-upload UI, Android API integration, ROS 2 gateway, Python inference runtime and web client remain planned. See [PLATFORM_ARCHITECTURE.md](PLATFORM_ARCHITECTURE.md), [PLATFORM_ROADMAP.md](PLATFORM_ROADMAP.md) and [SESSION_HANDOFF.md](SESSION_HANDOFF.md).
+User accounts and tenant boundaries (the server has one shared access token), artifact upload from the clients and a Python inference runtime remain planned. See [PLATFORM_ARCHITECTURE.md](PLATFORM_ARCHITECTURE.md), [PLATFORM_ROADMAP.md](PLATFORM_ROADMAP.md) and [SESSION_HANDOFF.md](SESSION_HANDOFF.md).
 
 The first edge gateway is read-only. Any future motion-command channel requires a separate safety architecture and independent validation.

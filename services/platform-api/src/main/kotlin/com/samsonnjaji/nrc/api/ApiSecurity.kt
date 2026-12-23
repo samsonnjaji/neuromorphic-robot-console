@@ -3,7 +3,6 @@ package com.samsonnjaji.nrc.api
 import com.samsonnjaji.nrc.api.model.ApiError
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
-import io.ktor.server.application.Application
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.application.ApplicationCallPipeline
 import io.ktor.server.application.call
@@ -12,6 +11,8 @@ import io.ktor.server.request.host
 import io.ktor.server.request.path
 import io.ktor.server.response.header
 import io.ktor.server.response.respond
+import io.ktor.server.routing.Route
+import io.ktor.server.routing.RoutingNode
 import java.net.InetAddress
 import java.net.URI
 import java.security.MessageDigest
@@ -35,10 +36,19 @@ fun requireSafeExposure(host: String, token: String?) {
     }
 }
 
-fun Application.installApiSecurity(token: String?) {
-    intercept(ApplicationCallPipeline.Plugins) {
-        val path = call.request.path()
-        if (!path.startsWith("/api/") || path in PUBLIC_PATHS) return@intercept
+/**
+ * Attached to the API route instead of matching paths itself: the router decodes escapes and ignores repeated
+ * slashes, so a separate path check could be skipped with another spelling such as `//api/v1/robots`.
+ */
+fun Route.installApiSecurity(token: String?) {
+    (this as RoutingNode).intercept(ApplicationCallPipeline.Plugins) {
+        if (call.request.path() in PUBLIC_PATHS) return@intercept
+
+        // Without a token only this machine may call. A hostile page can point its own domain here, so reject names.
+        if (token == null && !isLocalOrAddress(call.request.host())) {
+            call.respond(HttpStatusCode.Forbidden, ApiError("forbidden_host", "Set NRC_API_TOKEN to use the NRC API through a host name."))
+            return@intercept finish()
+        }
 
         // WebSockets skip the browser's same-origin policy, so reject pages served by other sites.
         val origin = call.request.header(HttpHeaders.Origin)
@@ -61,6 +71,10 @@ fun Application.installApiSecurity(token: String?) {
         if (offeredProtocol != null) call.response.header(HttpHeaders.SecWebSocketProtocol, offeredProtocol)
     }
 }
+
+private fun isLocalOrAddress(host: String): Boolean =
+    host.equals("localhost", ignoreCase = true) || host.startsWith("[") || ':' in host ||
+        Regex("""\d{1,3}(\.\d{1,3}){3}""").matches(host)
 
 private fun ApplicationCall.isSameOrigin(origin: String): Boolean {
     val uri = runCatching { URI(origin) }.getOrNull() ?: return false

@@ -133,7 +133,6 @@ fun Application.module(
             call.respond(HttpStatusCode.InternalServerError, ApiError("internal_error", "The API could not complete the request."))
         }
     }
-    installApiSecurity(apiToken)
     install(ContentNegotiation) {
         json(jsonFormat)
     }
@@ -153,6 +152,7 @@ fun Application.module(
         }
 
         route("/api/$API_VERSION") {
+            installApiSecurity(apiToken)
             install(RequestBodyLimit) {
                 bodyLimit { MAX_REQUEST_BODY_BYTES }
             }

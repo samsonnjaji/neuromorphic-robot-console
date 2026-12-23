@@ -13,6 +13,7 @@ import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
+import io.ktor.http.encodedPath
 import io.ktor.server.testing.testApplication
 import io.ktor.websocket.Frame
 import io.ktor.websocket.readText
@@ -38,6 +39,28 @@ class ApiSecurityTest {
         }
         val allowed = client.get("/api/v1/experiments") { header(HttpHeaders.Authorization, "Bearer $token") }
         assertEquals(HttpStatusCode.OK, allowed.status)
+    }
+
+    @Test
+    fun alternativeSpellingsOfAPathCannotSkipTheToken() = testApplication {
+        application { module(apiToken = token) }
+        // The router decodes escapes and ignores repeated slashes, so these all reach the same route.
+        listOf("//api/v1/experiments", "/%61pi/v1/experiments", "/api//v1/experiments", "/api/v1/%65xperiments").forEach { path ->
+            val response = client.get { url { encodedPath = path } }
+            assertEquals(HttpStatusCode.Unauthorized, response.status, path)
+        }
+    }
+
+    @Test
+    fun rebindingADomainToThisMachineIsRejectedWithoutAToken() = testApplication {
+        application { module() }
+        suspend fun via(host: String) = client.get("/api/v1/robots") { header(HttpHeaders.Host, host) }.status
+        listOf("localhost:8080", "127.0.0.1:8080", "10.0.2.2:8080", "[::1]:8080").forEach {
+            assertEquals(HttpStatusCode.OK, via(it), it)
+        }
+        listOf("evil.example:8080", "127.0.0.1.evil.example").forEach {
+            assertEquals(HttpStatusCode.Forbidden, via(it), it)
+        }
     }
 
     @Test

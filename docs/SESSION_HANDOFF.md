@@ -80,13 +80,10 @@ No remote robot actuation in the initial release. Any later control plane needs 
 - PowerShell local startup and smoke-test guide in `deploy/local/README.md`.
 - PostgreSQL persistence integration tests, wired to the CI PostgreSQL service.
 
-### Desktop API relay
-- Common `NrcTelemetrySource` interface.
-- Existing simulator implements the interface and remains the default mode.
-- Desktop-only `ApiRelayTelemetrySource` uses Ktor CIO client.
-- With `NRC_API_BASE_URL` configured, desktop publishes synthetic simulator telemetry to the API and consumes the same telemetry from the WebSocket.
-- API relay dashboard is explicitly labelled `API RELAY · SYNTHETIC` and read-only.
-- Android remains in standalone simulator mode.
+### Client connection modes
+- Desktop, Android and web share `NrcConsole` and choose simulator, watch or relay in Settings.
+- `ApiTelemetrySource` reads one robot from the WebSocket stream; relay mode also publishes simulator telemetry.
+- With `NRC_API_BASE_URL` configured, desktop starts in relay mode.
 - Local PowerShell instructions are in `deploy/local/README.md`.
 
 ### Build and local developer experience
