@@ -139,6 +139,7 @@ def _capture_ros2(arguments: argparse.Namespace) -> int:
     api = NrcApiClient(
         arguments.api_url,
         timeout_seconds=arguments.timeout_seconds,
+        token=os.getenv("NRC_API_TOKEN") or None,
     )
     ingestor = NrcMcapIngestor(api)
     experiment_id = arguments.experiment_id
@@ -194,7 +195,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _capture_ros2(arguments)
 
         api = NrcApiClient(
-            arguments.api_url, timeout_seconds=arguments.timeout_seconds
+            arguments.api_url,
+            timeout_seconds=arguments.timeout_seconds,
+            token=os.getenv("NRC_API_TOKEN") or None,
         )
         result = NrcMcapIngestor(api).ingest(
             file_path=arguments.file,

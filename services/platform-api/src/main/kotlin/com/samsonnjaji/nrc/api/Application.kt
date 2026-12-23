@@ -24,6 +24,7 @@ import com.samsonnjaji.nrc.api.model.CreateExperimentRequest
 import com.samsonnjaji.nrc.api.model.CreateExperimentRunRequest
 import com.samsonnjaji.nrc.api.model.CreateRecordingSessionRequest
 import com.samsonnjaji.nrc.api.model.HealthResponse
+import com.samsonnjaji.nrc.api.model.ReadinessResponse
 import com.samsonnjaji.nrc.api.model.TelemetryAcceptedResponse
 import com.samsonnjaji.nrc.api.model.SensorObservationAcceptedResponse
 import com.samsonnjaji.nrc.api.model.TransitionExperimentRunRequest
@@ -40,11 +41,23 @@ import com.samsonnjaji.nrc.domain.transport.TelemetryStreamGuard
 import com.samsonnjaji.nrc.domain.transport.SensorObservationEnvelope
 import com.samsonnjaji.nrc.domain.transport.SensorObservationStreamGuard
 import com.samsonnjaji.nrc.domain.transport.SensorObservationValidation
+import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.serialization.kotlinx.json.json
 import io.ktor.server.application.Application
 import io.ktor.server.application.install
+import io.ktor.server.application.log
+import io.ktor.server.http.content.staticFiles
+import io.ktor.server.plugins.BadRequestException
+import io.ktor.server.plugins.PayloadTooLargeException
+import io.ktor.server.plugins.UnsupportedMediaTypeException
+import io.ktor.server.plugins.bodylimit.RequestBodyLimit
+import io.ktor.server.plugins.callid.CallId
+import io.ktor.server.plugins.callid.callIdMdc
+import io.ktor.server.plugins.calllogging.CallLogging
 import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.server.plugins.statuspages.StatusPages
+import io.ktor.server.request.path
 import io.ktor.server.request.receive
 import io.ktor.server.response.respond
 import io.ktor.server.routing.get
@@ -52,18 +65,27 @@ import io.ktor.server.routing.post
 import io.ktor.server.routing.route
 import io.ktor.server.routing.routing
 import io.ktor.server.websocket.WebSockets
+import io.ktor.server.websocket.pingPeriod
+import io.ktor.server.websocket.timeout
 import io.ktor.server.websocket.webSocket
 import io.ktor.websocket.Frame
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import java.io.File
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.time.Duration.Companion.seconds
 
 private const val API_VERSION = "v1"
+/** Scenario of an experiment that compares every environment profile in one run. */
+private const val ALL_CONDITIONS = "ALL_CONDITIONS"
+private const val MAX_REQUEST_BODY_BYTES = 2L * 1024 * 1024
 
 val NrcJson = Json {
     encodeDefaults = true
@@ -80,12 +102,45 @@ fun Application.module(
     artifactMaintenanceConfig: ArtifactMaintenanceConfig = ArtifactMaintenanceConfig(),
     telemetryHub: TelemetryHub = TelemetryHub(),
     sensorObservationHub: SensorObservationHub = SensorObservationHub(),
-    jsonFormat: Json = NrcJson
+    jsonFormat: Json = NrcJson,
+    apiToken: String? = null,
+    webClientDirectory: File? = null,
+    databaseReady: (() -> Boolean)? = null
 ) {
+    install(CallId) {
+        retrieveFromHeader(HttpHeaders.XRequestId)
+        generate { UUID.randomUUID().toString() }
+        verify { it.length <= 128 && it.all { c -> c.isLetterOrDigit() || c in "-_." } }
+        replyToHeader(HttpHeaders.XRequestId)
+    }
+    install(CallLogging) {
+        callIdMdc("requestId")
+        // Telemetry arrives many times a second and would bury every other request.
+        filter { call -> !call.request.path().endsWith("/telemetry") && !call.request.path().endsWith("/observations") }
+    }
+    install(StatusPages) {
+        exception<PayloadTooLargeException> { call, _ ->
+            call.respond(HttpStatusCode.PayloadTooLarge, ApiError("payload_too_large", "The request body is larger than 2 MB."))
+        }
+        exception<BadRequestException> { call, _ ->
+            call.respond(HttpStatusCode.BadRequest, ApiError("invalid_request_body", "The request body does not match the API contract."))
+        }
+        exception<UnsupportedMediaTypeException> { call, _ ->
+            call.respond(HttpStatusCode.UnsupportedMediaType, ApiError("unsupported_media_type", "Send the request body as application/json."))
+        }
+        exception<Throwable> { call, cause ->
+            call.application.log.error("Unhandled API failure", cause)
+            call.respond(HttpStatusCode.InternalServerError, ApiError("internal_error", "The API could not complete the request."))
+        }
+    }
+    installApiSecurity(apiToken)
     install(ContentNegotiation) {
         json(jsonFormat)
     }
-    install(WebSockets)
+    install(WebSockets) {
+        pingPeriod = 20.seconds
+        timeout = 20.seconds
+    }
 
     val streamGuards = ConcurrentHashMap<String, TelemetryStreamGuard>()
     val streamLocks = ConcurrentHashMap<String, Mutex>()
@@ -93,7 +148,35 @@ fun Application.module(
     val sensorObservationLocks = ConcurrentHashMap<String, Mutex>()
 
     routing {
+        if (webClientDirectory != null) {
+            staticFiles("/", webClientDirectory)
+        }
+
         route("/api/$API_VERSION") {
+            install(RequestBodyLimit) {
+                bodyLimit { MAX_REQUEST_BODY_BYTES }
+            }
+
+            get("/ready") {
+                val databaseUp = databaseReady?.let { check -> withContext(Dispatchers.IO) { check() } }
+                call.respond(
+                    if (databaseUp == false) HttpStatusCode.ServiceUnavailable else HttpStatusCode.OK,
+                    ReadinessResponse(
+                        status = if (databaseUp == false) "unavailable" else "ready",
+                        database = when (databaseUp) {
+                            null -> "in_memory"
+                            true -> "connected"
+                            false -> "unreachable"
+                        },
+                        objectStorage = if (artifactObjectStorage == null) "not_configured" else "configured"
+                    )
+                )
+            }
+
+            get("/robots") {
+                call.respond(telemetryHub.robots())
+            }
+
             get("/health") {
                 call.respond(
                     HealthResponse(
@@ -743,7 +826,11 @@ private fun validateExperimentRequest(request: CreateExperimentRequest): String?
     if (request.sourceId.isBlank()) return "Source ID is required."
     if (request.modelIdentifier.isBlank()) return "Model identifier is required."
     if (request.modelVersion.isBlank()) return "Model version is required."
-    if (EnvironmentScenario.values().none { it.name == request.scenario }) {
+    if (request.name.length > 200) return "Experiment name must be at most 200 characters."
+    if (request.sourceId.length > 255) return "Source ID must be at most 255 characters."
+    if (request.modelIdentifier.length > 255) return "Model identifier must be at most 255 characters."
+    if (request.modelVersion.length > 128) return "Model version must be at most 128 characters."
+    if (request.scenario != ALL_CONDITIONS && EnvironmentScenario.values().none { it.name == request.scenario }) {
         return "Unsupported environment scenario."
     }
     if (ExperimentSourceType.values().none { it.name == request.sourceType }) {
@@ -780,7 +867,7 @@ private fun validateRecordingSessionTransition(request: TransitionRecordingSessi
     if (request.status !in setOf("RECORDING", "FINALIZED", "FAILED", "CANCELLED")) {
         return "Unsupported recording session status."
     }
-    if (request.sampleCount != null && request.sampleCount < 0) {
+    if ((request.sampleCount ?: 0) < 0) {
         return "Sample count cannot be negative."
     }
     if (request.status == "FAILED" && request.failureReason.isBlank()) {

@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+import io
 import tempfile
 import threading
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
+from unittest import mock
 
 from nrc_edge_gateway.api_client import NrcApiClient
 
@@ -71,6 +73,23 @@ class _UploadHandler(BaseHTTPRequestHandler):
 
     def log_message(self, format: str, *args: Any) -> None:
         return
+
+
+class TokenTests(unittest.TestCase):
+    def test_token_is_sent_to_the_api_only_when_configured(self) -> None:
+        for token, expected in (("secret", "Bearer secret"), (None, None)):
+            sent: list[Any] = []
+
+            class Response(io.BytesIO):
+                pass
+
+            def fake_urlopen(request: Any, timeout: float) -> Response:
+                sent.append(request.get_header("Authorization"))
+                return Response(b"{}")
+
+            with mock.patch("urllib.request.urlopen", fake_urlopen):
+                NrcApiClient("http://127.0.0.1", token=token).post_json("/x", {})
+            self.assertEqual(sent, [expected])
 
 
 class ArtifactUploadTests(unittest.TestCase):

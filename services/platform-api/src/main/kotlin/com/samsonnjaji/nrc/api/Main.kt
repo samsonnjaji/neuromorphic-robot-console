@@ -25,9 +25,20 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import org.flywaydb.core.Flyway
+import java.io.File
 import java.net.URI
 
 fun main() {
+    val host = System.getenv("NRC_API_HOST")?.takeIf { it.isNotBlank() } ?: "127.0.0.1"
+    val port = System.getenv("NRC_API_PORT")?.toIntOrNull() ?: 8080
+    val apiToken = System.getenv("NRC_API_TOKEN")?.takeIf { it.isNotBlank() }
+    requireSafeExposure(host, apiToken)
+
+    val webClientDirectory = System.getenv("NRC_WEB_DIR")?.takeIf { it.isNotBlank() }?.let(::File)
+    require(webClientDirectory == null || File(webClientDirectory, "index.html").isFile) {
+        "NRC_WEB_DIR ($webClientDirectory) does not contain index.html."
+    }
+
     val databaseUrl = System.getenv("NRC_DATABASE_URL")?.takeIf { it.isNotBlank() }
 
     val dataSource = databaseUrl?.let { url ->
@@ -112,9 +123,6 @@ fun main() {
         null
     }
 
-    val host = System.getenv("NRC_API_HOST") ?: "127.0.0.1"
-    val port = System.getenv("NRC_API_PORT")?.toIntOrNull() ?: 8080
-
     if (dataSource != null || artifactObjectStorage != null) {
         Runtime.getRuntime().addShutdownHook(Thread {
             maintenanceScope?.cancel()
@@ -134,7 +142,12 @@ fun main() {
                 recordingSessionRepository = recordingSessionRepository,
                 artifactRepository = artifactRepository,
                 artifactObjectStorage = artifactObjectStorage,
-                artifactMaintenanceConfig = maintenanceConfig
+                artifactMaintenanceConfig = maintenanceConfig,
+                apiToken = apiToken,
+                webClientDirectory = webClientDirectory,
+                databaseReady = dataSource?.let { source ->
+                    { runCatching { source.connection.use { it.isValid(2) } }.getOrDefault(false) }
+                }
             )
         }
     ).start(wait = true)

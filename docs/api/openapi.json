@@ -3,7 +3,7 @@
   "info": {
     "title": "NRC Platform API",
     "version": "1.0.0",
-    "description": "Versioned API for experiment definitions, runs, recording sessions, verified S3-compatible artifacts and read-only telemetry. The local MVP binds to loopback; authentication is not yet implemented."
+    "description": "Versioned API for experiment definitions, runs, recording sessions, verified S3-compatible artifacts and read-only telemetry. When NRC_API_TOKEN is set, every operation except health and readiness needs it as a bearer token. Browser WebSockets send it as the subprotocol nrc.token.<token>."
   },
   "servers": [
     {
@@ -27,7 +27,10 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {}
+        ]
       }
     },
     "/api/v1/experiments": {
@@ -1069,6 +1072,68 @@
           }
         }
       }
+    },
+    "/api/v1/ready": {
+      "get": {
+        "operationId": "getReadiness",
+        "summary": "Check that the API can serve requests",
+        "security": [
+          {}
+        ],
+        "responses": {
+          "200": {
+            "description": "Ready",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadinessResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The database is unreachable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadinessResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/robots": {
+      "get": {
+        "operationId": "listRobots",
+        "summary": "List robots that sent telemetry since the API started",
+        "responses": {
+          "200": {
+            "description": "Robots, most recent first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RobotStatusRecord"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "x-websocket-endpoints": {
@@ -1176,7 +1241,8 @@
               "MCAP_RECORDING",
               "ROS_BAG_RECORDING",
               "CARLA_SIMULATION",
-              "ISAAC_SIMULATION"
+              "ISAAC_SIMULATION",
+              "PLATFORM_STREAM"
             ]
           },
           "sourceId": {
@@ -1844,7 +1910,82 @@
             "minimum": 0
           }
         }
+      },
+      "ReadinessResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "status",
+          "database",
+          "objectStorage"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "ready",
+              "unavailable"
+            ]
+          },
+          "database": {
+            "type": "string",
+            "enum": [
+              "in_memory",
+              "connected",
+              "unreachable"
+            ]
+          },
+          "objectStorage": {
+            "type": "string",
+            "enum": [
+              "configured",
+              "not_configured"
+            ]
+          }
+        }
+      },
+      "RobotStatusRecord": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "robotId",
+          "lastSequence",
+          "lastReceivedAtUnixMs",
+          "batteryPercent",
+          "emergencyStop"
+        ],
+        "properties": {
+          "robotId": {
+            "type": "string"
+          },
+          "lastSequence": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "lastReceivedAtUnixMs": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "batteryPercent": {
+            "type": "integer"
+          },
+          "emergencyStop": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "securitySchemes": {
+      "bearerToken": {
+        "type": "http",
+        "scheme": "bearer"
       }
     }
-  }
+  },
+  "security": [
+    {
+      "bearerToken": []
+    },
+    {}
+  ]
 }

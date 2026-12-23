@@ -78,6 +78,12 @@ Accepted snapshots are broadcast as JSON `TelemetryEnvelope` messages. Sensor ob
 
 ## Development security boundary
 
-The current MVP is unauthenticated and binds to loopback by default. Do not expose it to a public network. Presigned URLs are temporary bearer tokens, not a substitute for user/device authentication. Add authentication, device credentials, TLS, access controls and operational hardening before shared or production deployment.
+Set `NRC_API_TOKEN` to require a token on every operation except `/health` and `/ready`. The API refuses to start on a non-loopback address without one. Send it as `Authorization: Bearer <token>`. Browsers cannot set that header on a WebSocket, so there the token is offered as the subprotocol `nrc.token.<token>`.
+
+```powershell
+curl.exe -H "Authorization: Bearer $env:NRC_API_TOKEN" http://127.0.0.1:8080/api/v1/robots
+```
+
+Requests from pages on other origins are rejected with `403`. Every response carries `X-Request-Id`, which also appears in the server log. Presigned URLs are temporary bearer tokens, not a substitute for user or device authentication. The token is shared: per-user accounts, roles and device credentials do not exist yet. Always put TLS in front of the API before other machines connect.
 
 See [local development instructions](../../deploy/local/README.md) for PostgreSQL, RustFS, API and desktop setup.
