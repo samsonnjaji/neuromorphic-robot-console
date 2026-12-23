@@ -1,0 +1,18 @@
+# Free NRC server on Render with a PostgreSQL database elsewhere, such as Supabase. See deploy/render/README.md.
+services:
+  - type: web
+    name: nrc-server
+    runtime: docker
+    plan: free
+    region: frankfurt
+    dockerfilePath: deploy/render/Dockerfile
+    dockerContext: deploy/render
+    # Not /ready: that asks the database.
+    healthCheckPath: /api/v1/health
+    # A new version is deployed on purpose, by changing NRC_VERSION in the Dockerfile.
+    autoDeploy: false
+    envVars:
+      - { key: NRC_API_TOKEN, sync: false }
+      - { key: NRC_DATABASE_URL, sync: false }
+      - { key: NRC_DATABASE_USER, sync: false }
+      - { key: NRC_DATABASE_PASSWORD, sync: false }

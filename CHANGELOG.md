@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.1.2
+
+### Changed
+
+- NRC now has its own license: anyone may use it, but only with a visible acknowledgement. Versions up to 1.1.1 stay under the MIT License.
+
+### Added
+
+- Setup for a free server on Render with a Supabase database, and for the web app on Cloudflare.
+
+### Fixed
+
+- After a server update behind a CDN such as Cloudflare, the web app could ask for files that no longer exist. Caches now check for a new version each time.
+
 ## 1.1.1
 
 ### Fixed

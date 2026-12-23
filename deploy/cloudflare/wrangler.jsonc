@@ -1,0 +1,14 @@
+{
+  "name": "nrc-web",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "assets": {
+    "directory": "web",
+    "binding": "ASSETS",
+    // The worker sees every request, so plain http is always sent to https.
+    "run_worker_first": true
+  },
+  // Your own server. The access token is sent there, so check the address.
+  "vars": { "NRC_SERVER": "https://nrc-server-r4b0.onrender.com" }
+}

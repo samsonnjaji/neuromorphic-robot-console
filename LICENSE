@@ -1,17 +1,40 @@
-MIT License
+NRC Acknowledgement License, version 1.0
 
-Copyright (c) 2026 Samson Sibona Njaji
+Copyright (c) 2026 Samson Sibona Njaji. All rights reserved.
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+No one may use this software and its documentation (the "Software") except
+as this license allows.
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+Permission is granted, free of charge, to any person to use, copy, modify,
+publish, distribute, and sell copies of the Software, but only while all of
+these conditions are met:
+
+1. Acknowledgement. Every product, service, publication, or research result
+   that uses the Software, changed or unchanged, shows this text where its
+   users or readers can easily see it, such as an about page, the
+   documentation, or the acknowledgements of a paper:
+
+     This work uses NRC (Neuromorphic Robotics Console) by
+     Samson Sibona Njaji.
+     https://github.com/samsonnjaji/neuromorphic-robot-console
+
+2. Notice. Every copy of the Software, or of a substantial part of it,
+   includes this license.
+
+3. Changes. Changed copies say that they were changed, and do not suggest
+   that the author endorses them.
+
+This permission ends for anyone who does not meet these conditions. It
+returns if they meet all of them within 30 days of being told.
+
+For use without the acknowledgement, ask the author for written permission.
+
+Third-party components keep their own licenses.
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
 IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

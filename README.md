@@ -8,7 +8,7 @@ It streams a robot's sensors and perception results live, records missions, and 
 
 ## Get started
 
-1. **Start a server.** It serves the web app too: [Run an NRC server](deploy/server/README.md).
+1. **Start a server.** It serves the web app too: [Run an NRC server](deploy/server/README.md), or [use free hosting](deploy/render/README.md).
 2. **Connect a robot.** On a ROS 2 robot, run the read-only gateway with the topics you have:
 
    ```bash
@@ -81,3 +81,7 @@ Android, desktop and web share one Kotlin codebase, including the interface.
 ## Safety
 
 NRC is not a safety-rated controller and never sends commands to a robot. Every robot needs its own speed limits, watchdogs and a hardware emergency stop that do not depend on NRC. See the [safety model](docs/SAFETY_MODEL.md).
+
+## License
+
+You may use NRC only if you visibly credit it. The [license](LICENSE) gives the exact text to show. Versions 1.0.0 to 1.1.1 were published under the MIT License.

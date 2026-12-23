@@ -161,9 +161,13 @@ fun Application.module(
     routing {
         if (webClientDirectory != null) {
             staticFiles("/", webClientDirectory) {
-                // The build puts a content hash in every .wasm name, so a cached copy can never be out of date.
+                // The build puts a content hash in every .wasm name, so a cached copy can never be out of date. The other
+                // files name the current .wasm files: a stale copy, also in a CDN, would ask for files that are gone.
                 cacheControl { file ->
-                    if (file.extension == "wasm") listOf(CacheControl.MaxAge(31_536_000, visibility = CacheControl.Visibility.Public)) else emptyList()
+                    listOf(
+                        if (file.extension == "wasm") CacheControl.MaxAge(31_536_000, visibility = CacheControl.Visibility.Public)
+                        else CacheControl.NoCache(null)
+                    )
                 }
             }
         }
