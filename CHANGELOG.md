@@ -6,6 +6,7 @@
 
 - On an Android phone in light mode, the clock and battery icons are readable on the dark theme, and the app no longer flashes white when it opens.
 - A server behind a TLS proxy or tunnel now sends plain `http://` visitors to `https://`, so an access token is never typed on an unencrypted page.
+- The server compresses the web app and lets browsers keep it, so it opens much faster over a slow connection.
 
 ## 1.1.0
 

@@ -1,19 +1,36 @@
 package com.samsonnjaji.nrc.api
 
 import io.ktor.client.request.get
+import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
 import io.ktor.server.testing.testApplication
+import kotlin.io.path.createTempDirectory
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 
 class ApplicationTest {
+    @Test
+    fun webClientIsCompressedAndCached() = testApplication {
+        val web = createTempDirectory("nrc-web").toFile()
+        web.resolve("index.html").writeText("<html></html>")
+        web.resolve("0a1b.wasm").writeBytes(ByteArray(100_000))
+        application { module(webClientDirectory = web) }
+        val wasm = client.get("/0a1b.wasm") { header(HttpHeaders.AcceptEncoding, "gzip") }
+        assertEquals("gzip", wasm.headers[HttpHeaders.ContentEncoding])
+        assertEquals("max-age=31536000, public", wasm.headers[HttpHeaders.CacheControl])
+        // index.html names the current files, so it must not be cached for long.
+        assertEquals(null, client.get("/index.html").headers[HttpHeaders.CacheControl])
+        web.deleteRecursively()
+    }
+
     @Test
     fun healthEndpointReportsServiceAndApiVersion() = testApplication {
         application { module() }
