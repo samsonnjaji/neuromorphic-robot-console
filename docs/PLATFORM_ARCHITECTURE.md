@@ -1,7 +1,7 @@
 # NRC Platform Architecture
 
 **Status:** Target architecture, accepted and being implemented in validated stages  
-**Current baseline:** Kotlin Multiplatform core, Android/desktop simulator clients, Ktor API MVP and PostgreSQL experiment metadata  
+**Current baseline:** Kotlin Multiplatform core, Android/desktop simulator clients, Ktor API MVP, PostgreSQL experiment/run/recording/artifact metadata, S3-compatible artifact upload with background cleanup, validated local desktop relay, Python offline MCAP inspection/ingestion v1 with provenance v2 (PRs #16–#17 merged), and bounded sensor-observation REST/WebSocket fan-out (PR #18 merged; CI Run #243 passed)  
 **Architecture principle:** one shared robotics intelligence and experiment model, multiple clients and deployment modes.
 
 ## 1. Product boundary
@@ -85,32 +85,46 @@ The existing `composeApp` remains the Compose presentation/application module an
 - `GET /api/v1/experiments`.
 - `POST /api/v1/experiments`.
 - `GET /api/v1/experiments/{experimentId}`.
-- `POST /api/v1/robots/{robotId}/telemetry` for versioned telemetry ingestion.
-- `WS /api/v1/robots/{robotId}/stream` for live telemetry fan-out.
+- `POST /api/v1/robots/{robotId}/telemetry` for full dashboard snapshot ingestion.
+- `WS /api/v1/robots/{robotId}/stream` for dashboard snapshot fan-out.
+- `POST /api/v1/robots/{robotId}/observations` for bounded decoded sensor observations.
+- `WS /api/v1/robots/{robotId}/observations/stream` for separate sensor-observation fan-out.
 - Typed request validation, sequence validation and structured error responses.
 - In-memory repository for tests and no-database development.
-- PostgreSQL repository for durable experiment metadata, HikariCP connection pooling and Flyway migrations.
+- PostgreSQL repositories for durable experiment definitions, experiment runs, recording-session metadata and artifact metadata, using HikariCP and Flyway migrations.
+- S3-compatible artifact storage adapter using the AWS SDK v2; RustFS is the local object-store service.
+- Presigned single-PUT and multipart uploads for finalized recording sessions, with server-side size and SHA-256 verification and verified-only download URLs.
+- Experiment runs retain a source revision, JSON configuration snapshot, lifecycle timestamps, result summary and failure reason.
+- Recording sessions retain format, source identity, metadata, sample count and lifecycle timestamps.
+- Artifact registry records file name, content type, byte size, expected SHA-256, object key, upload mode, ETag and verification status.
+- S3-compatible object storage supports presigned single-part and multipart upload, streaming SHA-256 verification and short-lived download URLs. RustFS is the local development provider; the API uses the AWS SDK for Java v2.
 - Local PostgreSQL service definition in `deploy/local/compose.yaml`.
 
 The clients must not connect directly to databases or inference workers.
 
-**Not implemented yet:** user/device authentication, organisation/tenant isolation, audit events, PostgreSQL-backed telemetry history, recording uploads, object storage, rate limits and production deployment hardening. Do not expose this unauthenticated MVP to a public network.
+Sensor-observation fan-out is bounded and in-memory only; it is not a durable per-sample history. Raw/high-bandwidth recordings remain in MCAP/object storage.
+
+**Not implemented yet:** live ROS 2 subscriptions/decoders, user/device authentication, organisation/tenant isolation, audit events, PostgreSQL-backed telemetry history, retention policies for verified artifacts, rate limits and production deployment hardening. Do not expose this unauthenticated MVP to a public network.
 
 ### C. NRC Edge Gateway — robot connectivity
 
-**Planned implementation:** separate ROS 2 process, initially Python or C++ according to driver and deployment needs.
+**Current implementation:** a separate Python package at `services/edge-gateway` provides offline MCAP inspection, provenance indexing, experiment/recording registration and verified artifact upload. **Planned extension:** a live read-only ROS 2 process, initially Python unless driver/runtime requirements justify another implementation.
 
-Responsibilities:
-- Subscribe to configured ROS 2 sensor and state topics.
-- Normalize timestamps, frame IDs, units and source metadata.
-- Publish read-only telemetry to NRC.
-- Import MCAP and ROS bag recordings.
-- Buffer data when the network is unavailable.
+Implemented in MCAP ingestion v1:
+- Validate MCAP framing and index channels, topics, message encodings and available schema metadata.
+- Preserve source publish timestamps and recorder log timestamps separately in nanoseconds.
+- Preserve per-channel message counts and sequence ranges.
+- Compute streaming SHA-256 and upload the untouched MCAP plus a versioned provenance manifest with explicit physical/simulated/dataset/unknown origin.
+- Register the recording through the existing experiment, recording-session and artifact APIs.
+
+Planned live-gateway responsibilities:
+- Subscribe only to explicitly configured ROS 2 sensor and state topics.
+- Decode selected message types and normalize timestamps, frame IDs, units and source metadata without silent substitutions.
+- Publish compact, read-only telemetry to NRC.
+- Add bounded buffering, explicit backpressure/drop metrics and reconnect behavior.
 - Report device identity, connection state and software version.
 
-Initial integrations: ROS 2, MCAP, ROS bag, event cameras, LiDAR, RGB cameras, radar and IMU.
-
-The first gateway is read-only. Motion commands and remote actuation are explicitly outside the initial release.
+Planned integrations include ROS 2, ROS bag, event cameras, LiDAR, RGB cameras, radar and IMU. MCAP payload decoding and live ROS 2 subscriptions are not implemented in v1. The gateway is read-only; motion commands and remote actuation are explicitly outside the initial release.
 
 ### D. NRC Inference Runtime — model execution
 
@@ -137,8 +151,8 @@ Android and desktop currently share a Kotlin Multiplatform Compose codebase. The
 
 ## 4. Data and storage architecture
 
-- **PostgreSQL:** currently stores experiment metadata. Target scope also includes users, organisations, device registry, manifests, model/dataset metadata, report indexes and audit events.
-- **S3-compatible object storage:** planned for large MCAP/ROS bag recordings, image/video sequences, benchmark artifacts and exported reports.
+- **PostgreSQL:** currently stores experiment definitions, experiment-run metadata and recording-session metadata. Target scope also includes users, organisations, device registry, manifests, model/dataset metadata, report indexes and audit events.
+- **S3-compatible object storage:** stores uploaded recording and experiment artifacts. RustFS is used locally; AWS S3 and other compatible providers can be configured. Large MCAP/ROS bag recordings, image/video sequences, benchmark artifacts and exported reports belong here, not in PostgreSQL. A background worker expires abandoned uploads after the configured idle window and grace period, aborts multipart sessions and retries failed object deletion. It does not delete verified artifacts.
 - **Local edge buffer:** planned for temporary recording chunks and queued telemetry when offline.
 - **Client cache:** limited recent state and metadata; never the canonical experiment record.
 
@@ -167,12 +181,27 @@ The current local development setup starts PostgreSQL with Docker Compose. API m
 | `GET /api/v1/experiments` | List recent experiment metadata |
 | `POST /api/v1/experiments` | Create experiment metadata |
 | `GET /api/v1/experiments/{experimentId}` | Retrieve experiment metadata |
+| `POST /api/v1/experiments/{experimentId}/runs` | Create an experiment run |
+| `GET /api/v1/experiments/{experimentId}/runs` | List experiment runs |
+| `GET /api/v1/runs/{runId}` | Retrieve an experiment run |
+| `POST /api/v1/runs/{runId}/transition` | Advance a run through validated lifecycle states |
+| `POST /api/v1/runs/{runId}/recordings` | Register a recording session |
+| `GET /api/v1/runs/{runId}/recordings` | List recording sessions for a run |
+| `GET /api/v1/recordings/{recordingId}` | Retrieve recording-session metadata |
+| `POST /api/v1/recordings/{recordingId}/transition` | Advance a recording-session lifecycle state |
+| `POST /api/v1/recordings/{recordingId}/artifacts` | Register an artifact and initiate upload |
+| `GET /api/v1/recordings/{recordingId}/artifacts` | List recording artifacts |
+| `GET /api/v1/artifacts/{artifactId}` | Retrieve artifact metadata/status |
+| `POST /api/v1/artifacts/{artifactId}/upload-url` | Refresh a single-part upload URL |
+| `POST /api/v1/artifacts/{artifactId}/parts/{partNumber}/upload-url` | Create a multipart part URL |
+| `POST /api/v1/artifacts/{artifactId}/complete` | Complete upload and verify size/SHA-256 |
+| `POST /api/v1/artifacts/{artifactId}/download-url` | Create a download URL for a verified artifact |
 | `POST /api/v1/robots/{robotId}/telemetry` | Validate and ingest a telemetry snapshot |
 | `WS /api/v1/robots/{robotId}/stream` | Subscribe to live telemetry snapshots |
 
 ### Planned API routes
 
-Robot registry, authenticated users/organisations, experiment run orchestration, reports, recording upload coordination, model registry and dataset registry will be added in subsequent milestones.
+Robot registry, authenticated users/organisations, model registry, dataset registry and retention policies for verified artifacts will be added in subsequent milestones.
 
 ### Versioned contracts
 
@@ -213,7 +242,7 @@ neuromorphic-robot-console/
 ├── composeApp/                    # Existing shared Compose presentation + desktop
 ├── androidApp/                    # Existing Android application shell
 ├── services/platform-api/         # Ktor API + PostgreSQL repository
-├── deploy/local/                  # Local PostgreSQL Compose setup
+├── deploy/local/                  # Local PostgreSQL + RustFS Compose setup
 ├── schemas/                       # Versioned JSON contracts and fixtures
 ├── scripts/                       # Schema validation
 ├── clients/web/                   # Browser client (planned)
@@ -246,11 +275,14 @@ neuromorphic-robot-console/
 | In-memory experiment provenance manifest | Implemented |
 | Telemetry and manifest JSON schemas + CI fixtures | Implemented |
 | Ktor API health/experiment/telemetry routes | Implemented MVP |
-| PostgreSQL experiment metadata repository + Flyway migration | Implemented; CI verification in progress |
+| PostgreSQL experiment/run/recording metadata repositories + Flyway migrations | Implemented; CI verified |
+| Experiment-run lifecycle API and state validation | Implemented; CI verified |
+| Recording-session metadata lifecycle API | Implemented; CI verified |
 | Local PostgreSQL Docker Compose setup | Implemented |
 | Authentication and organisation access controls | Planned |
-| S3-compatible recording storage | Planned |
-| ROS 2 edge gateway | Planned |
+| S3-compatible recording storage | Implemented; CI verified, local smoke test pending |
+| Offline MCAP inspection and verified artifact ingestion | Implemented; CI Run #116 passed; local gateway-to-API/RustFS smoke test pending |
+| Live ROS 2 subscriptions and message decoding | Planned |
 | Python inference workers | Planned |
 | Web client | Planned |
 | Real dataset evaluation and measured model comparisons | Planned |

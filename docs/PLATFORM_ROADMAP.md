@@ -43,32 +43,44 @@ This roadmap sequences platform work so that every phase produces a usable, test
 - [x] Add a desktop API-relay source that sends synthetic telemetry through REST and receives it over WebSocket.
 - [x] Add the Gradle 9.7.0 wrapper and verify its JAR checksum.
 - [x] Add PowerShell startup instructions and validate Docker Compose configuration in CI.
-- [x] Complete desktop API-relay and Android build smoke tests on the user's Windows PC in Cursor.
-- [ ] Add object storage and recording upload coordination.
+- [x] Complete desktop API-relay and Android build smoke tests on the user's Windows PC in Cursor (verified 2026-11-15; Docker engine accessed through Ubuntu WSL and PostgreSQL exposed on host port 5435).
+- [x] Add persistent experiment-run lifecycle and validated state transitions (PR #13; GitHub Actions Run 26 passed).
+- [x] Add recording-session metadata lifecycle and PostgreSQL persistence (PR #13; GitHub Actions Run 26 passed).
+- [x] Add artifact registry, S3-compatible object storage and recording upload coordination.
+- [x] Add presigned single-part and multipart uploads with server-side size/SHA-256 verification.
+- [x] Add local RustFS Compose service and CI integration tests.
+- [x] Add expiry tracking and background cleanup for abandoned pending/failed uploads, including multipart abort and retryable object deletion.
+- [ ] Add retention policies and quota-based lifecycle management for verified artifacts.
 - [ ] Add authentication and device credentials.
 - [ ] Verify Android API integration after desktop behavior is validated.
 
-**Code verification:** implementation commit `65fbb6194a9dc03e8bebc09172aabee4dafab142`, [GitHub Actions Run 20](https://github.com/samsonnjaji/neuromorphic-robot-console/actions/runs/43696350093), passed. This includes wrapper checksum, OpenAPI/schema validation, Compose configuration, core/desktop/API tests, PostgreSQL persistence integration and Android debug build.
+**Local baseline verification:** the user completed Windows 11/JDK 17, PostgreSQL, API, desktop REST/WebSocket relay and Android debug build smoke tests on 2026-11-15.
 
-**Latest repository verification:** documentation/handoff commit `a4f2b30aceac95871d601f901c5034eb3874df2c`, [GitHub Actions Run 21](https://github.com/samsonnjaji/neuromorphic-robot-console/actions/runs/43696578541), also passed. Local HEAD at verification: `954500f`.
+**Experiment/recording lifecycle verification:** PR #13 was merged into main at `1c6dad8629a9d4df5029e3695c6a7fc9d533306b`; [GitHub Actions Run 25](https://github.com/samsonnjaji/neuromorphic-robot-console/actions/runs/43707369909) and [PR validation Run 26](https://github.com/samsonnjaji/neuromorphic-robot-console/actions/runs/43707445882) passed.
 
-**Local Cursor verification (2026-11-15):** PASSED. Windows JDK 17 + Gradle wrapper tests/Android assembleDebug green. PostgreSQL via Ubuntu WSL Docker on host port `5435` (native Postgres holds `5432`). API health/experiments persistence across restart confirmed. Desktop `API RELAY · SYNTHETIC ONLINE` with live event/LiDAR/IMU/SNN panels and WebSocket fan-out confirmed.
+**Artifact storage verification:** PR #14 was squash-merged into `main` at `3300de07779bc8c06329eeae97ee5c5ea8bca3ef`. Its push and pull-request CI passed the complete Kotlin, PostgreSQL, RustFS single/multipart upload, SHA-256 verification and Android build workflow; GitGuardian checks passed.
 
-**Current gate:** Phase 2 local exit criteria met. Next implementation milestone is object storage + recording upload coordination, then authentication/device credentials.
+**Artifact cleanup verification:** PR #15 adds Flyway V4 expiry/cleanup metadata, tracked presigned URL expiry, a periodic worker, multipart abort, idempotent object deletion and retry of failed cleanup. [Push CI Run 66](https://github.com/samsonnjaji/neuromorphic-robot-console/actions/runs/43713949230) and [PR CI Run 67](https://github.com/samsonnjaji/neuromorphic-robot-console/actions/runs/43713953804) passed the full workflow, including Kotlin/API tests, PostgreSQL migration/persistence/cleanup tests, RustFS integration, schema/Compose validation and Android debug build. GitGuardian checks passed.
 
-**Exit criteria:** desktop client is confirmed locally to connect to the API, receive synthetic telemetry through WebSocket and read persisted experiment records.
+**Current gate:** PR #15 is merged at `e4c945f6aa9f8eaccfc816da48ac48ca92675e3e`. Ask the user to pull the updated `main` into Cursor. The combined local smoke test should apply Flyway V4, start PostgreSQL/RustFS, verify a single-PUT upload/download SHA-256 round trip, and confirm the cleanup worker aborts a deliberately expired pending upload without touching verified objects. Preserve the existing PostgreSQL volume and host port 5435.
+
+**Exit criteria:** storage and cleanup pass CI and the local V4 smoke test. Then proceed to the read-only ROS 2/MCAP edge gateway and one real sensor recording; verified-object retention remains a separate future milestone.
 
 ## Phase 3 — Edge and real data
 
 **Goal:** connect real robotics data without enabling control.
 
-- [ ] Implement a read-only ROS 2 gateway.
-- [ ] Support MCAP and ROS bag import.
-- [ ] Preserve source timestamps, frame IDs, units and provenance.
-- [ ] Add buffering and reconnect behavior.
-- [ ] Validate one real sensor recording end-to-end.
+- [x] Implement offline MCAP framing validation and channel/topic/schema indexing (merged PR #16; CI Run #116 passed).
+- [x] Preserve MCAP publish and log timestamps separately in nanoseconds, with channel message counts and sequence ranges.
+- [x] Generate a versioned provenance manifest with explicit data origin and recorded-ingestion mode; upload the original MCAP plus manifest through the verified artifact workflow.
+- [ ] Complete the local gateway-to-Ktor/RustFS synthetic MCAP smoke test.
+- [x] Add a separate bounded sensor-observation v1 contract and API/WebSocket fan-out; preserve source clock domain and do not synthesize missing snapshot fields.
+- [ ] Implement explicitly configured, read-only ROS 2 subscriptions.
+- [ ] Decode selected ROS 2 message types and preserve source timestamps, frame IDs, units and provenance.
+- [ ] Add bounded live buffering, explicit backpressure/drop metrics and reconnect behavior.
+- [ ] Support ROS bag import and validate one real sensor recording end-to-end.
 
-**Exit criteria:** a real recording can be ingested, inspected and replayed with traceable provenance.
+**Exit criteria:** a real recording can be ingested, inspected and replayed with traceable provenance. Offline MCAP ingestion is an initial increment; it does not complete the live ROS 2 integration milestone.
 
 ## Phase 4 — Inference and scientific validation
 
