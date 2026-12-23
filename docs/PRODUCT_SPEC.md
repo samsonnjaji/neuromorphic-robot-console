@@ -2,7 +2,7 @@
 
 ## Product statement
 
-Neuromorphic Robotics Console (NRC) is an evaluation and evidence platform for autonomous perception under adverse conditions. It combines multimodal sensor observability, neuromorphic model analysis, reproducible stress experiments and failure replay.
+Neuromorphic Robotics Console (NRC) is an evaluation and evidence platform for autonomous perception under adverse conditions. It combines multimodal sensor observability, neuromorphic model analysis, measured condition comparisons and failure replay.
 
 NRC is not intended to replace general-purpose robotics dashboards, fleet-management platforms or high-fidelity simulators. It integrates with those systems and focuses on repeatable perception validation and evidence.
 
@@ -20,28 +20,19 @@ Robotics teams often have separate tools for sensor visualization, simulation, m
 
 ## Core workflow
 
-1. Connect to a robot, simulator or recorded dataset.
+1. Connect to a robot or open a recording.
 2. Inspect synchronized sensor streams and robot telemetry.
-3. Define an environmental condition or load a recorded scenario.
+3. Label the environmental condition of each recording.
 4. Run conventional and neuromorphic perception models against the same input.
 5. Compare quality, latency, memory, power and robustness metrics.
 6. Trace model outputs and robot decisions over a shared timeline.
 7. Record, replay and export a reproducible experiment report.
 
-## Current prototype
+## Current release
 
-- Kotlin Multiplatform shared application for Android and desktop.
-- Hardware-free 10 Hz robot telemetry simulator.
-- Event-camera and 2D LiDAR visualisation.
-- IMU, pose, detection and SNN activity telemetry.
-- Simulated speed guard and emergency-stop state.
-- Bounded in-memory mission recording and timestamped replay.
-- Versioned telemetry envelope and sequence/schema validation.
-- Environment Robustness Lab with clear, rain, fog, low-light and dust/smoke profiles.
-- Deterministic synthetic perturbations for LiDAR returns, event samples, detection confidence and inference latency.
-- Versioned in-memory ExperimentManifest with experiment ID, source type/ID, source sequence/timestamp, model identity and scenario coefficients.
+Version 1.0.0 covers steps 1 to 3 and 7 of the core workflow for live robots and recorded missions. The feature list is in the [README](../README.md).
 
-**Prototype limitation:** the current environment profiles are illustrative coefficients. They are not calibrated weather physics, measured model accuracy or safety certification. Current manifests describe simulated runs; persistent export and real dataset provenance are not implemented yet.
+**Limitation:** detection confidence is the model's own score, not accuracy. Steps 4 to 6 need an inference runtime and labelled data, which do not exist yet.
 
 ## Target differentiated capabilities (roadmap)
 
@@ -63,23 +54,19 @@ Robotics teams often have separate tools for sensor visualization, simulation, m
 
 ## Next milestones
 
-1. Complete the environment robustness prototype and its automated tests.
-2. Verify Android and desktop builds.
-3. Serialize experiment manifests and add reproducible report export.
-4. Implement a read-only WebSocket telemetry adapter.
-5. Build a separate ROS 2 gateway.
-6. Ingest real adverse-weather/event-vision recordings.
-7. Compare one conventional detector and one SNN on identical labelled inputs.
-8. Add hardware-specific power and latency instrumentation.
+1. Ingest real adverse-weather and event-vision recordings.
+2. Compare one conventional detector and one SNN on identical labelled inputs.
+3. Add hardware-specific power and latency instrumentation.
+4. Add user accounts, roles and organisation boundaries.
 
 ## Success criteria
 
-- A judge can launch and run the simulator without hardware or API credentials.
-- Environmental stress profiles produce deterministic and testable outputs.
-- Every report identifies whether data is simulated or measured.
+- A ROS 2 robot can be streamed by naming its topics, without changing robot software.
+- A value that was not measured is never shown as if it were.
+- Every report states the robot, missions and number of frames it was measured from.
 - A recorded experiment can be reproduced from its inputs and configuration.
 - Model comparisons use identical data and documented evaluation metrics.
-- The platform separates simulator, transport, domain logic, evaluation and presentation.
+- The platform separates transport, domain logic, evaluation and presentation.
 - No physical robot command is enabled without an independent safety review.
 
 ## Explicitly out of scope for the first release

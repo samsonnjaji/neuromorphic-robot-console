@@ -16,22 +16,11 @@ Open the project folder in Android Studio. Use JDK 17 and allow Gradle to sync. 
 
 For Android builds, install Android SDK Platform 37.0 and Build Tools 37.0.0. The app currently compiles against API 37 while targeting API 36.
 
-## 2. What currently works in the prototype
+## 2. What works
 
-- Simulated 10 Hz robot telemetry.
-- Event-camera activity and 2D LiDAR scan views.
-- IMU, pose, detection, inference and SNN activity metrics.
-- Simulated speed guard and emergency stop.
-- Mission capture and deterministic in-memory replay.
-- Versioned telemetry envelope and stream validation.
-- Environment Robustness Lab with clear, rain, fog, low-light and dust/smoke profiles.
-- Deterministic synthetic perturbations for LiDAR returns, event samples, detection confidence and inference latency.
+See the feature list and limits in the [README](README.md), and [CHANGELOG.md](CHANGELOG.md) for what is new.
 
-The robustness profiles are illustrative software perturbations. They are not calibrated weather physics, measured model accuracy or safety certification.
-
-No physical robot is connected and no hardware motion commands are transmitted.
-
-## 3. Run later on your PC
+## 3. Run on your PC
 
 The repository includes Gradle bootstrap scripts that download Gradle 9.7.0 and verify its SHA-256 checksum before use.
 
@@ -51,15 +40,15 @@ macOS / Linux:
 ./scripts/gradle.sh :androidApp:assembleDebug
 ```
 
+The app opens on Live and asks for a server. [Start one](deploy/server/README.md), then connect a robot with the [edge gateway](services/edge-gateway/README.md).
+
 ## 4. Next engineering milestones
 
-1. Validate the robustness workflow against real adverse-weather and event-vision recordings.
-2. Add a versioned experiment manifest and reproducible report export.
-3. Implement a read-only WebSocket telemetry adapter.
-4. Build the ROS 2 gateway as a separate process.
-5. Compare conventional and spiking models on identical labelled inputs.
-6. Add hardware-specific latency, memory and power measurements.
+1. Stream one physical robot through `nrc-edge live` and record it in at least two conditions.
+2. Add labelled ground truth, so that accuracy can be measured and not only confidence.
+3. Run conventional and spiking models on identical labelled inputs in a separate inference worker.
+4. Add user accounts, roles and per-device credentials to the server.
 
 ## Safety
 
-The current dashboard is simulator-only. Its UI safety envelope is not a certified safety system. Any physical robot must enforce independent speed limits, watchdogs, command validation and an emergency-stop circuit on the robot/controller side.
+NRC never sends commands to a robot. Every physical robot must enforce its own speed limits, watchdogs and an emergency-stop circuit.

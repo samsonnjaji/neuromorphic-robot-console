@@ -2,19 +2,11 @@ package com.samsonnjaji.nrc.api
 
 import com.samsonnjaji.nrc.api.artifacts.ArtifactMaintenanceConfig
 import com.samsonnjaji.nrc.api.artifacts.ArtifactMaintenanceService
-import com.samsonnjaji.nrc.api.artifacts.ArtifactRepository
-import com.samsonnjaji.nrc.api.artifacts.InMemoryArtifactRepository
 import com.samsonnjaji.nrc.api.artifacts.JdbcArtifactRepository
 import com.samsonnjaji.nrc.api.database.createNrcDataSource
-import com.samsonnjaji.nrc.api.experiments.ExperimentRepository
-import com.samsonnjaji.nrc.api.experiments.ExperimentRunRepository
-import com.samsonnjaji.nrc.api.experiments.InMemoryExperimentRepository
-import com.samsonnjaji.nrc.api.experiments.InMemoryExperimentRunRepository
-import com.samsonnjaji.nrc.api.experiments.InMemoryRecordingSessionRepository
 import com.samsonnjaji.nrc.api.experiments.JdbcExperimentRepository
 import com.samsonnjaji.nrc.api.experiments.JdbcExperimentRunRepository
 import com.samsonnjaji.nrc.api.experiments.JdbcRecordingSessionRepository
-import com.samsonnjaji.nrc.api.experiments.RecordingSessionRepository
 import com.samsonnjaji.nrc.api.storage.S3CompatibleArtifactObjectStorage
 import com.samsonnjaji.nrc.api.storage.S3ObjectStorageConfig
 import io.ktor.server.engine.embeddedServer
@@ -25,57 +17,31 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import org.flywaydb.core.Flyway
+import java.io.File
 import java.net.URI
 
 fun main() {
-    val databaseUrl = System.getenv("NRC_DATABASE_URL")?.takeIf { it.isNotBlank() }
+    val host = System.getenv("NRC_API_HOST")?.takeIf { it.isNotBlank() } ?: "127.0.0.1"
+    val port = System.getenv("NRC_API_PORT")?.toIntOrNull() ?: 8080
+    val apiToken = System.getenv("NRC_API_TOKEN")?.takeIf { it.isNotBlank() }
+    requireSafeExposure(host, apiToken)
 
-    val dataSource = databaseUrl?.let { url ->
-        val username = System.getenv("NRC_DATABASE_USER") ?: "nrc"
-        val password = requireNotNull(System.getenv("NRC_DATABASE_PASSWORD")) {
-            "NRC_DATABASE_PASSWORD is required when NRC_DATABASE_URL is configured."
-        }
-        createNrcDataSource(url, username, password).also { source ->
-            Flyway.configure()
-                .dataSource(source)
-                .locations("classpath:db/migration")
-                .load()
-                .migrate()
-        }
+    val webClientDirectory = System.getenv("NRC_WEB_DIR")?.takeIf { it.isNotBlank() }?.let(::File)
+    require(webClientDirectory == null || File(webClientDirectory, "index.html").isFile) {
+        "NRC_WEB_DIR ($webClientDirectory) does not contain index.html."
     }
 
-    val repository: ExperimentRepository = if (dataSource != null) {
-        JdbcExperimentRepository(dataSource)
-    } else {
-        println(
-            "NRC_DATABASE_URL is not configured; using in-memory experiment storage. " +
-                "Records will be lost when the process exits."
-        )
-        InMemoryExperimentRepository()
+    val databaseUrl = requireNotNull(System.getenv("NRC_DATABASE_URL")?.takeIf { it.isNotBlank() }) {
+        "NRC_DATABASE_URL is required, for example jdbc:postgresql://localhost:5432/nrc."
     }
-
-    val experimentRunRepository: ExperimentRunRepository = if (dataSource != null) {
-        JdbcExperimentRunRepository(dataSource)
-    } else {
-        InMemoryExperimentRunRepository()
+    val databasePassword = requireNotNull(System.getenv("NRC_DATABASE_PASSWORD")) {
+        "NRC_DATABASE_PASSWORD is required."
     }
-
-    val recordingSessionRepository: RecordingSessionRepository = if (dataSource != null) {
-        JdbcRecordingSessionRepository(dataSource)
-    } else {
-        InMemoryRecordingSessionRepository()
-    }
-
-    val artifactRepository: ArtifactRepository = if (dataSource != null) {
-        JdbcArtifactRepository(dataSource)
-    } else {
-        InMemoryArtifactRepository()
-    }
+    val dataSource = createNrcDataSource(databaseUrl, System.getenv("NRC_DATABASE_USER") ?: "nrc", databasePassword)
+    Flyway.configure().dataSource(dataSource).locations("classpath:db/migration").load().migrate()
+    val artifactRepository = JdbcArtifactRepository(dataSource)
 
     val objectStorageEndpoint = System.getenv("NRC_OBJECT_STORE_ENDPOINT")?.takeIf { it.isNotBlank() }
-    if (objectStorageEndpoint != null && dataSource == null) {
-        error("NRC_DATABASE_URL is required when object storage is configured so artifact metadata remains durable.")
-    }
     val artifactObjectStorage = objectStorageEndpoint?.let { endpoint ->
         val accessKey = requireNotNull(System.getenv("NRC_OBJECT_STORE_ACCESS_KEY")) {
             "NRC_OBJECT_STORE_ACCESS_KEY is required when object storage is configured."
@@ -112,16 +78,11 @@ fun main() {
         null
     }
 
-    val host = System.getenv("NRC_API_HOST") ?: "127.0.0.1"
-    val port = System.getenv("NRC_API_PORT")?.toIntOrNull() ?: 8080
-
-    if (dataSource != null || artifactObjectStorage != null) {
-        Runtime.getRuntime().addShutdownHook(Thread {
-            maintenanceScope?.cancel()
-            artifactObjectStorage?.close()
-            dataSource?.close()
-        })
-    }
+    Runtime.getRuntime().addShutdownHook(Thread {
+        maintenanceScope?.cancel()
+        artifactObjectStorage?.close()
+        dataSource.close()
+    })
 
     embeddedServer(
         Netty,
@@ -129,12 +90,15 @@ fun main() {
         port = port,
         module = {
             module(
-                experimentRepository = repository,
-                experimentRunRepository = experimentRunRepository,
-                recordingSessionRepository = recordingSessionRepository,
+                experimentRepository = JdbcExperimentRepository(dataSource),
+                experimentRunRepository = JdbcExperimentRunRepository(dataSource),
+                recordingSessionRepository = JdbcRecordingSessionRepository(dataSource),
                 artifactRepository = artifactRepository,
                 artifactObjectStorage = artifactObjectStorage,
-                artifactMaintenanceConfig = maintenanceConfig
+                artifactMaintenanceConfig = maintenanceConfig,
+                apiToken = apiToken,
+                webClientDirectory = webClientDirectory,
+                databaseReady = { runCatching { dataSource.connection.use { it.isValid(2) } }.getOrDefault(false) }
             )
         }
     ).start(wait = true)

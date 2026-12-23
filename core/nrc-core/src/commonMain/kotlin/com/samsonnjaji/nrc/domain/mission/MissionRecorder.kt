@@ -1,7 +1,9 @@
 package com.samsonnjaji.nrc.domain.mission
 
 import com.samsonnjaji.nrc.domain.model.RobotTelemetry
+import kotlinx.serialization.Serializable
 
+@Serializable
 data class RecordedTelemetryFrame(
     val offsetMs: Long,
     val telemetry: RobotTelemetry
@@ -14,15 +16,7 @@ data class MissionRecording(
     val durationMs: Long get() = frames.lastOrNull()?.offsetMs ?: 0L
 }
 
-data class MissionConsoleState(
-    val isRecording: Boolean = false,
-    val recordedFrames: Int = 0,
-    val availableFrames: Int = 0,
-    val durationMs: Long = 0L,
-    val isReplaying: Boolean = false
-)
-
-/** Bounded in-memory capture; persisted recording formats are a later milestone. */
+/** Bounded in-memory capture. Use [MissionFile] to persist the finished recording. */
 class MissionRecorder(
     private val maxFrames: Int = 3_600
 ) {
@@ -36,6 +30,7 @@ class MissionRecorder(
         private set
 
     val frameCount: Int get() = frames.size
+    val durationMs: Long get() = frames.lastOrNull()?.offsetMs ?: 0L
 
     init {
         require(maxFrames > 0) { "Maximum frame count must be positive." }

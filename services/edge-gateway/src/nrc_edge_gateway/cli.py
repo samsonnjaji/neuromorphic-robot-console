@@ -1,9 +1,10 @@
-"""Command-line entry point for NRC offline MCAP ingestion."""
+"""Command-line entry point: live ROS 2 telemetry, ROS 2 capture, and MCAP inspection and ingestion."""
 
 from __future__ import annotations
 
 import argparse
 import json
+import logging
 import os
 import sys
 from pathlib import Path
@@ -12,14 +13,55 @@ from typing import Sequence
 from .api_client import NrcApiClient, NrcApiError
 from .ingest import NrcMcapIngestor
 from .mcap_inspector import McapInspector, McapValidationError
+from .ros2_capture import (
+    DEFAULT_MAX_CACHE_SIZE_BYTES,
+    Ros2BagRecorder,
+    Ros2CaptureError,
+    Ros2RecordOptions,
+)
+from .ros2_live import (
+    TOPICS,
+    Ros2LiveError,
+    Ros2LiveOptions,
+    TelemetryPublisher,
+    run_live,
+    validate_live_options,
+)
 
 SCENARIOS = ("CLEAR", "HEAVY_RAIN", "FOG", "LOW_LIGHT", "DUST_SMOKE")
+DATA_ORIGINS = ("PHYSICAL_SENSOR", "SIMULATED", "DATASET", "UNKNOWN")
+
+
+def _add_ingest_options(command: argparse.ArgumentParser) -> None:
+    command.add_argument(
+        "--api-url",
+        default=os.getenv("NRC_API_BASE_URL", "http://127.0.0.1:8080"),
+    )
+    command.add_argument("--timeout-seconds", type=float, default=60.0)
+    command.add_argument("--robot-id", required=True)
+    command.add_argument("--source-id")
+    command.add_argument(
+        "--scenario",
+        choices=SCENARIOS,
+        help="required when creating a new experiment; omit with --experiment-id",
+    )
+    command.add_argument(
+        "--data-origin",
+        choices=DATA_ORIGINS,
+        default="UNKNOWN",
+        help="source provenance; defaults to UNKNOWN rather than assuming physical data",
+    )
+    command.add_argument("--experiment-id")
+    command.add_argument("--experiment-name")
+    command.add_argument("--description", default="")
+    command.add_argument("--model-identifier", default="not-evaluated")
+    command.add_argument("--model-version", default="not-evaluated")
 
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="nrc-edge",
-        description="Inspect and ingest recorded MCAP data into NRC (read-only).",
+        description="Stream a ROS 2 robot to NRC, or capture and ingest its recordings. Always read-only.",
     )
     commands = parser.add_subparsers(dest="command", required=True)
 
@@ -32,27 +74,153 @@ def build_parser() -> argparse.ArgumentParser:
         "ingest", help="register a recording and upload the MCAP plus manifest"
     )
     ingest_command.add_argument("file", type=Path)
-    ingest_command.add_argument("--api-url", default=os.getenv("NRC_API_BASE_URL", "http://127.0.0.1:8080"))
-    ingest_command.add_argument("--timeout-seconds", type=float, default=60.0)
-    ingest_command.add_argument("--robot-id", required=True)
-    ingest_command.add_argument("--source-id")
-    ingest_command.add_argument(
-        "--scenario",
-        choices=SCENARIOS,
-        help="required when creating a new experiment; omit with --experiment-id",
+    _add_ingest_options(ingest_command)
+
+    capture_command = commands.add_parser(
+        "ros2-capture",
+        help="record an explicit ROS 2 topic allowlist to MCAP, then ingest it into NRC",
     )
-    ingest_command.add_argument(
-        "--data-origin",
-        choices=("PHYSICAL_SENSOR", "SIMULATED", "DATASET", "UNKNOWN"),
-        default="UNKNOWN",
-        help="provenance of the data source; defaults to UNKNOWN rather than assuming physical data",
+    capture_command.add_argument(
+        "--topics",
+        nargs="+",
+        required=True,
+        help="explicit absolute ROS 2 topic allowlist; wildcard/all-topic capture is not supported",
     )
-    ingest_command.add_argument("--experiment-id")
-    ingest_command.add_argument("--experiment-name")
-    ingest_command.add_argument("--description", default="")
-    ingest_command.add_argument("--model-identifier", default="not-evaluated")
-    ingest_command.add_argument("--model-version", default="not-evaluated")
+    capture_command.add_argument(
+        "--output",
+        type=Path,
+        required=True,
+        help="new output directory for the rosbag2 MCAP recording; it must not already exist",
+    )
+    capture_command.add_argument(
+        "--duration-seconds",
+        type=float,
+        help="stop and finalize capture after this duration; otherwise press Ctrl+C",
+    )
+    capture_command.add_argument(
+        "--max-cache-size-bytes",
+        type=int,
+        default=DEFAULT_MAX_CACHE_SIZE_BYTES,
+        help="rosbag2 per-buffer cache bound in bytes (default 64 MiB; double buffering may use up to twice this)",
+    )
+    capture_command.add_argument(
+        "--qos-profile-overrides-path",
+        type=Path,
+        help="optional ROS 2 QoS override YAML file",
+    )
+    capture_command.add_argument(
+        "--use-sim-time",
+        action="store_true",
+        help="use ROS simulation time from /clock; recording waits for the first clock message",
+    )
+    capture_command.add_argument(
+        "--ros2-executable",
+        default="ros2",
+        help="ROS 2 CLI executable (default: ros2)",
+    )
+    _add_ingest_options(capture_command)
+
+    live_command = commands.add_parser(
+        "live", help="stream live telemetry from ROS 2 topics to the NRC server"
+    )
+    live_command.add_argument(
+        "--api-url", default=os.getenv("NRC_API_BASE_URL", "http://127.0.0.1:8080")
+    )
+    live_command.add_argument("--robot-id", required=True)
+    live_command.add_argument("--rate-hz", type=float, default=10.0, help="snapshots per second (default 10)")
+    live_command.add_argument(
+        "--scan-yaw-degrees",
+        type=float,
+        default=0.0,
+        help="how far the LiDAR is turned to the left of the robot's forward direction",
+    )
+    for source, (message_type, feeds) in TOPICS.items():
+        live_command.add_argument(f"--{source}-topic", metavar="TOPIC", help=f"{feeds} ({message_type})")
     return parser
+
+
+def _run_live(arguments: argparse.Namespace) -> int:
+    topics = {
+        source: topic
+        for source in TOPICS
+        if (topic := getattr(arguments, source.replace("-", "_") + "_topic"))
+    }
+    options = Ros2LiveOptions(topics, arguments.rate_hz, arguments.scan_yaw_degrees)
+    validate_live_options(options)
+    logging.basicConfig(level=logging.INFO, format="nrc-edge: %(message)s")
+    run_live(
+        options,
+        TelemetryPublisher(arguments.api_url, arguments.robot_id, os.getenv("NRC_API_TOKEN") or None),
+    )
+    return 0
+
+
+def _capture_ros2(arguments: argparse.Namespace) -> int:
+    if arguments.experiment_id is None and arguments.scenario is None:
+        raise ValueError("--scenario is required when creating a new experiment")
+    if arguments.experiment_id is not None and arguments.scenario is not None:
+        raise ValueError("omit --scenario with --experiment-id; the existing experiment owns it")
+
+    source_id_base = (arguments.source_id or arguments.robot_id).strip()
+    if not source_id_base or len(source_id_base) > 255:
+        raise ValueError("source-id must contain between 1 and 255 characters")
+
+    options = Ros2RecordOptions(
+        topics=tuple(arguments.topics),
+        output_directory=arguments.output,
+        max_cache_size_bytes=arguments.max_cache_size_bytes,
+        qos_profile_overrides_path=arguments.qos_profile_overrides_path,
+        use_sim_time=arguments.use_sim_time,
+        ros2_executable=arguments.ros2_executable,
+    )
+    mcap_files = Ros2BagRecorder().record(
+        options,
+        duration_seconds=arguments.duration_seconds,
+    )
+
+    api = NrcApiClient(
+        arguments.api_url,
+        timeout_seconds=arguments.timeout_seconds,
+        token=os.getenv("NRC_API_TOKEN") or None,
+    )
+    ingestor = NrcMcapIngestor(api)
+    experiment_id = arguments.experiment_id
+    ingestions: list[dict[str, object]] = []
+
+    for index, mcap_file in enumerate(mcap_files):
+        source_id = source_id_base
+        if len(mcap_files) > 1:
+            source_id = f"{source_id_base[:240]}-segment-{index + 1:03d}"
+        scenario = arguments.scenario if experiment_id is None else None
+        result = ingestor.ingest(
+            file_path=mcap_file,
+            robot_id=arguments.robot_id,
+            source_id=source_id,
+            scenario=scenario,
+            data_origin=arguments.data_origin,
+            experiment_id=experiment_id,
+            experiment_name=arguments.experiment_name,
+            description=arguments.description,
+            model_identifier=arguments.model_identifier,
+            model_version=arguments.model_version,
+        )
+        experiment_id = result.experiment_id
+        ingestions.append(result.to_dict())
+
+    print(
+        json.dumps(
+            {
+                "captureDirectory": str(arguments.output.expanduser().resolve()),
+                "topicAllowlist": arguments.topics,
+                "mcapFiles": [str(path) for path in mcap_files],
+                "experimentId": experiment_id,
+                "ingestions": ingestions,
+            },
+            indent=2,
+            sort_keys=True,
+        )
+    )
+    return 0
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -65,8 +233,16 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(json.dumps(result.summary(), indent=2, sort_keys=True))
             return 0
 
+        if arguments.command == "live":
+            return _run_live(arguments)
+
+        if arguments.command == "ros2-capture":
+            return _capture_ros2(arguments)
+
         api = NrcApiClient(
-            arguments.api_url, timeout_seconds=arguments.timeout_seconds
+            arguments.api_url,
+            timeout_seconds=arguments.timeout_seconds,
+            token=os.getenv("NRC_API_TOKEN") or None,
         )
         result = NrcMcapIngestor(api).ingest(
             file_path=arguments.file,
@@ -82,7 +258,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
         print(json.dumps(result.to_dict(), indent=2, sort_keys=True))
         return 0
-    except (McapValidationError, NrcApiError, OSError, ValueError) as failure:
+    except (
+        McapValidationError,
+        NrcApiError,
+        Ros2CaptureError,
+        Ros2LiveError,
+        OSError,
+        ValueError,
+    ) as failure:
         print(f"nrc-edge: {failure}", file=sys.stderr)
         return 2
 

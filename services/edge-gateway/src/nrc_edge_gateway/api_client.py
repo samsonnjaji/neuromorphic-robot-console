@@ -18,9 +18,12 @@ class NrcApiError(RuntimeError):
 
 
 class NrcApiClient:
-    def __init__(self, base_url: str, timeout_seconds: float = 60.0) -> None:
+    def __init__(
+        self, base_url: str, timeout_seconds: float = 60.0, token: str | None = None
+    ) -> None:
         self.base_url = base_url.rstrip("/")
         self.timeout_seconds = timeout_seconds
+        self._auth_headers = {"Authorization": f"Bearer {token}"} if token else {}
         parsed = urlsplit(self.base_url)
         if parsed.scheme not in {"http", "https"} or not parsed.netloc:
             raise ValueError("NRC API URL must be an absolute http or https URL")
@@ -33,6 +36,7 @@ class NrcApiClient:
             headers={
                 "Accept": "application/json",
                 "Content-Type": "application/json",
+                **self._auth_headers,
             },
             method="POST",
         )

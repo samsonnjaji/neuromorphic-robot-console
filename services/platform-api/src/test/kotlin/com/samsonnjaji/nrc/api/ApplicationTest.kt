@@ -11,6 +11,7 @@ import io.ktor.server.testing.testApplication
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 
 class ApplicationTest {
     @Test
@@ -98,7 +99,6 @@ class ApplicationTest {
               "payload": {
                 "sequence": 6,
                 "timestampMs": 700,
-                "connected": true,
                 "batteryPercent": 95,
                 "linearVelocityMps": 0.1,
                 "angularVelocityRadS": 0.0,
@@ -108,9 +108,7 @@ class ApplicationTest {
                 "cpuLoadPercent": 20,
                 "inferenceLatencyMs": 8.0,
                 "eventRateHz": 12000,
-                "targetSpeedMps": 0.1,
                 "emergencyStop": false,
-                "missionRunning": true,
                 "detections": [],
                 "snnLayers": [],
                 "lidar": [],
@@ -131,6 +129,22 @@ class ApplicationTest {
         }
         assertEquals(HttpStatusCode.BadRequest, response.status)
         assertContains(response.bodyAsText(), "payload_sequence_mismatch")
+    }
+
+    @Test
+    fun aRobotMayReportOnlyTheValuesItMeasures() = testApplication {
+        application { module() }
+        val response = client.post("/api/v1/robots/rover-01/telemetry") {
+            contentType(ContentType.Application.Json)
+            setBody(
+                """{"schemaVersion":1,"messageType":"telemetry.snapshot","robotId":"rover-01","sequence":1,"timestampUnixMs":1,
+                    "payload":{"sequence":1,"timestampMs":1,"linearVelocityMps":0.2}}"""
+            )
+        }
+        assertEquals(HttpStatusCode.Accepted, response.status)
+        val robots = client.get("/api/v1/robots").bodyAsText()
+        assertContains(robots, "rover-01")
+        assertFalse("batteryPercent" in robots && "\"batteryPercent\":null" !in robots, robots)
     }
 
     @Test
@@ -219,7 +233,6 @@ class ApplicationTest {
               "payload": {
                 "sequence": 7,
                 "timestampMs": 700,
-                "connected": true,
                 "batteryPercent": 95,
                 "linearVelocityMps": 0.1,
                 "angularVelocityRadS": 0.0,
@@ -229,9 +242,7 @@ class ApplicationTest {
                 "cpuLoadPercent": 20,
                 "inferenceLatencyMs": 8.0,
                 "eventRateHz": 12000,
-                "targetSpeedMps": 0.1,
                 "emergencyStop": false,
-                "missionRunning": true,
                 "detections": [],
                 "snnLayers": [],
                 "lidar": [],

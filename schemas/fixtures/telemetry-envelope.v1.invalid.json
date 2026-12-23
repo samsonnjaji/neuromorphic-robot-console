@@ -1,13 +1,12 @@
 {
   "schemaVersion": 1,
   "messageType": "telemetry.snapshot",
-  "robotId": "nrc-sim-001",
+  "robotId": "rover-01",
   "sequence": 42,
   "timestampUnixMs": 1794729600000,
   "payload": {
     "sequence": 42,
     "timestampMs": 4200,
-    "connected": true,
     "batteryPercent": 96,
     "linearVelocityMps": 0.12,
     "angularVelocityRadS": 0.01,
@@ -17,9 +16,7 @@
     "cpuLoadPercent": 28,
     "inferenceLatencyMs": 8.6,
     "eventRateHz": 12500,
-    "targetSpeedMps": 0.2,
     "emergencyStop": false,
-    "missionRunning": true,
     "detections": [
       {
         "label": "pedestrian",

@@ -38,25 +38,7 @@
       "additionalProperties": false,
       "required": [
         "sequence",
-        "timestampMs",
-        "connected",
-        "batteryPercent",
-        "linearVelocityMps",
-        "angularVelocityRadS",
-        "xMeters",
-        "yMeters",
-        "headingRadians",
-        "cpuLoadPercent",
-        "inferenceLatencyMs",
-        "eventRateHz",
-        "targetSpeedMps",
-        "emergencyStop",
-        "missionRunning",
-        "detections",
-        "snnLayers",
-        "lidar",
-        "events",
-        "imu"
+        "timestampMs"
       ],
       "properties": {
         "sequence": {
@@ -67,9 +49,6 @@
           "type": "integer",
           "minimum": 0,
           "description": "Source timestamp in milliseconds; source clock must be documented."
-        },
-        "connected": {
-          "type": "boolean"
         },
         "batteryPercent": {
           "type": "integer",
@@ -104,14 +83,7 @@
           "type": "integer",
           "minimum": 0
         },
-        "targetSpeedMps": {
-          "type": "number",
-          "minimum": 0
-        },
         "emergencyStop": {
-          "type": "boolean"
-        },
-        "missionRunning": {
           "type": "boolean"
         },
         "detections": {
@@ -121,8 +93,7 @@
             "additionalProperties": false,
             "required": [
               "label",
-              "confidence",
-              "bearingDegrees"
+              "confidence"
             ],
             "properties": {
               "label": {
@@ -137,7 +108,8 @@
                 "type": "number"
               }
             }
-          }
+          },
+          "description": "An empty list means a detector is running and sees nothing."
         },
         "snnLayers": {
           "type": "array",
@@ -248,7 +220,8 @@
             }
           }
         }
-      }
+      },
+      "description": "Omit a value the robot does not report. Never send a placeholder."
     }
   }
 }

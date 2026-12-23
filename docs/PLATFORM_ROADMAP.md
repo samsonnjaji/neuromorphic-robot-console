@@ -20,9 +20,8 @@ This roadmap sequences platform work so that every phase produces a usable, test
 **Goal:** isolate the intelligence and experiment logic from presentation.
 
 - [x] Create `core/nrc-core` as an independent Kotlin Multiplatform module.
-- [x] Move domain models, telemetry validation, safety-envelope logic, mission recording and robustness evaluation into core.
-- [ ] Define stable public use cases/interfaces for simulator, experiment evaluation and telemetry validation.
-- [x] Keep Compose screens and demo application wiring in the current client module.
+- [x] Move domain models, telemetry validation, mission recording and evaluation into core.
+- [x] Keep Compose screens in the client module.
 - [x] Keep the core independent of Compose UI, network clients, databases and ROS 2 libraries.
 - [x] Keep KMP JVM tests and Android application build green.
 
@@ -40,10 +39,8 @@ This roadmap sequences platform work so that every phase produces a usable, test
 - [x] Add local Docker Compose PostgreSQL service.
 - [x] Add API endpoint tests and PostgreSQL persistence integration test.
 - [x] Add OpenAPI 3.1 route reference and external schema checks.
-- [x] Add a desktop API-relay source that sends synthetic telemetry through REST and receives it over WebSocket.
 - [x] Add the Gradle 9.7.0 wrapper and verify its JAR checksum.
 - [x] Add PowerShell startup instructions and validate Docker Compose configuration in CI.
-- [x] Complete desktop API-relay and Android build smoke tests on the user's Windows PC in Cursor (verified 2026-11-15; Docker engine accessed through Ubuntu WSL and PostgreSQL exposed on host port 5435).
 - [x] Add persistent experiment-run lifecycle and validated state transitions (PR #13; GitHub Actions Run 26 passed).
 - [x] Add recording-session metadata lifecycle and PostgreSQL persistence (PR #13; GitHub Actions Run 26 passed).
 - [x] Add artifact registry, S3-compatible object storage and recording upload coordination.
@@ -51,18 +48,15 @@ This roadmap sequences platform work so that every phase produces a usable, test
 - [x] Add local RustFS Compose service and CI integration tests.
 - [x] Add expiry tracking and background cleanup for abandoned pending/failed uploads, including multipart abort and retryable object deletion.
 - [ ] Add retention policies and quota-based lifecycle management for verified artifacts.
-- [ ] Add authentication and device credentials.
-- [ ] Verify Android API integration after desktop behavior is validated.
-
-**Local baseline verification:** the user completed Windows 11/JDK 17, PostgreSQL, API, desktop REST/WebSocket relay and Android debug build smoke tests on 2026-11-15.
+- [x] Add a shared access token, required before the API can listen beyond loopback (1.0.0).
+- [ ] Add user accounts and per-device credentials.
+- [x] Connect Android to the API through the shared client (1.0.0). A run on a physical phone is still open.
 
 **Experiment/recording lifecycle verification:** PR #13 was merged into main at `1c6dad8629a9d4df5029e3695c6a7fc9d533306b`; [GitHub Actions Run 25](https://github.com/samsonnjaji/neuromorphic-robot-console/actions/runs/43707369909) and [PR validation Run 26](https://github.com/samsonnjaji/neuromorphic-robot-console/actions/runs/43707445882) passed.
 
 **Artifact storage verification:** PR #14 was squash-merged into `main` at `3300de07779bc8c06329eeae97ee5c5ea8bca3ef`. Its push and pull-request CI passed the complete Kotlin, PostgreSQL, RustFS single/multipart upload, SHA-256 verification and Android build workflow; GitGuardian checks passed.
 
 **Artifact cleanup verification:** PR #15 adds Flyway V4 expiry/cleanup metadata, tracked presigned URL expiry, a periodic worker, multipart abort, idempotent object deletion and retry of failed cleanup. [Push CI Run 66](https://github.com/samsonnjaji/neuromorphic-robot-console/actions/runs/43713949230) and [PR CI Run 67](https://github.com/samsonnjaji/neuromorphic-robot-console/actions/runs/43713953804) passed the full workflow, including Kotlin/API tests, PostgreSQL migration/persistence/cleanup tests, RustFS integration, schema/Compose validation and Android debug build. GitGuardian checks passed.
-
-**Current gate:** PR #15 is merged at `e4c945f6aa9f8eaccfc816da48ac48ca92675e3e`. Ask the user to pull the updated `main` into Cursor. The combined local smoke test should apply Flyway V4, start PostgreSQL/RustFS, verify a single-PUT upload/download SHA-256 round trip, and confirm the cleanup worker aborts a deliberately expired pending upload without touching verified objects. Preserve the existing PostgreSQL volume and host port 5435.
 
 **Exit criteria:** storage and cleanup pass CI and the local V4 smoke test. Then proceed to the read-only ROS 2/MCAP edge gateway and one real sensor recording; verified-object retention remains a separate future milestone.
 
@@ -73,11 +67,13 @@ This roadmap sequences platform work so that every phase produces a usable, test
 - [x] Implement offline MCAP framing validation and channel/topic/schema indexing (merged PR #16; CI Run #116 passed).
 - [x] Preserve MCAP publish and log timestamps separately in nanoseconds, with channel message counts and sequence ranges.
 - [x] Generate a versioned provenance manifest with explicit data origin and recorded-ingestion mode; upload the original MCAP plus manifest through the verified artifact workflow.
-- [ ] Complete the local gateway-to-Ktor/RustFS synthetic MCAP smoke test.
+- [x] Upload an MCAP file through the gateway, API and object storage end to end (1.0.0).
 - [x] Add a separate bounded sensor-observation v1 contract and API/WebSocket fan-out; preserve source clock domain and do not synthesize missing snapshot fields.
-- [ ] Implement explicitly configured, read-only ROS 2 subscriptions.
-- [ ] Decode selected ROS 2 message types and preserve source timestamps, frame IDs, units and provenance.
-- [ ] Add bounded live buffering, explicit backpressure/drop metrics and reconnect behavior.
+- [x] Capture an explicit allowlist of ROS 2 topics to MCAP, read-only (PR #19).
+- [x] Decode selected ROS 2 message types into live telemetry (1.0.0).
+- [x] Reconnect after a server failure and drop stale readings (1.0.0).
+- [ ] Report dropped messages and transform sensor frames (TF).
+- [ ] Stream one physical robot.
 - [ ] Support ROS bag import and validate one real sensor recording end-to-end.
 
 **Exit criteria:** a real recording can be ingested, inspected and replayed with traceable provenance. Offline MCAP ingestion is an initial increment; it does not complete the live ROS 2 integration milestone.
@@ -90,6 +86,7 @@ This roadmap sequences platform work so that every phase produces a usable, test
 - [ ] Run a conventional detector and an SNN on identical input data.
 - [ ] Use labelled data for precision, recall, mAP or task-appropriate metrics.
 - [ ] Measure latency, memory and power when supported.
+- [x] Compare conditions from labelled real recordings and export the report (1.0.0).
 - [ ] Export experiment reports with dataset/model/configuration/commit provenance.
 
 **Exit criteria:** at least one documented baseline comparison is reproducible and clearly separates measured values from estimates.
@@ -98,8 +95,9 @@ This roadmap sequences platform work so that every phase produces a usable, test
 
 **Goal:** enable browser-based team workflows.
 
-- [ ] Build web client against the same versioned API.
-- [ ] Add experiment registry, report review and team collaboration.
+- [x] Build web client against the same versioned API (1.0.0).
+- [x] Add experiment registry and report review (1.0.0).
+- [ ] Add team collaboration.
 - [ ] Add identity, roles and organisation isolation.
 - [ ] Add audit events and access controls.
 
@@ -109,7 +107,7 @@ This roadmap sequences platform work so that every phase produces a usable, test
 
 **Goal:** support labs and commercial customers with different data constraints.
 
-- [ ] Package services with repeatable deployment manifests.
+- [x] Package the server with a Dockerfile and Compose file (1.0.0).
 - [ ] Add backups, observability and operational monitoring.
 - [ ] Support customer-controlled storage and local-only deployments.
 - [ ] Add tenant provisioning, quotas and subscription entitlements only after customer validation.
@@ -125,4 +123,4 @@ Remote actuation is not part of the initial platform. Any future command channel
 - Interview at least five potential research or industry users.
 - Recruit two pilot teams before building broad enterprise features.
 - Measure experiment reproduction time, scenario coverage, usability and willingness to pay.
-- Keep synthetic demonstration results separate from validated real-world outcomes.
+- Report measured outcomes only, with the number of missions behind them.

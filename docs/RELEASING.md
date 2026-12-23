@@ -1,0 +1,29 @@
+# Releasing NRC
+
+1. Set the version in `build.gradle.kts`, `APP_VERSION` in `SettingsScreen.kt` and `versionCode` in `androidApp/build.gradle.kts`. The Android version code must go up with every release.
+2. Update `CHANGELOG.md` and merge to `main` with green CI.
+3. Push a tag such as `v1.0.0`. The Release workflow builds everything and creates a **draft** release.
+4. Install and open each file from the draft, then publish it.
+
+## Android signing
+
+Android installs only signed apps, and every future update must use the same key. Create the key once, on your own computer, and back it up. If it is lost, existing users cannot update.
+
+```powershell
+keytool -genkeypair -v -keystore nrc-release.jks -alias nrc -keyalg RSA -keysize 4096 -validity 10000
+```
+
+Add these repository secrets under Settings, Secrets and variables, Actions:
+
+| Secret | Value |
+| --- | --- |
+| `NRC_ANDROID_KEYSTORE_BASE64` | The keystore file, base64 encoded |
+| `NRC_ANDROID_KEYSTORE_PASSWORD` | Keystore password |
+| `NRC_ANDROID_KEY_ALIAS` | `nrc` |
+| `NRC_ANDROID_KEY_PASSWORD` | Key password |
+
+Never commit the keystore. For Google Play, upload the `.aab` file.
+
+## Desktop signing
+
+The Windows and macOS installers are not code-signed, so both systems show a warning on first launch. Removing it needs a code-signing certificate for Windows and an Apple Developer account for macOS.

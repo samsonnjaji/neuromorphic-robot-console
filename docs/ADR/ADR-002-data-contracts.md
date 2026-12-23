@@ -10,12 +10,12 @@ NRC needs Android, desktop, web, edge gateways and inference services to exchang
 
 ## Decision
 
-- Maintain versioned JSON Schemas for telemetry envelopes and experiment manifests.
+- Maintain versioned JSON Schemas for telemetry envelopes and recording manifests.
 - Use REST/HTTPS for control-plane operations and WebSocket/WSS for live telemetry/status messages.
 - Use object-storage or chunked upload for MCAP, ROS bag and large media recordings.
 - Preserve source timestamps, sequence numbers, robot/device identity, model identity, units and coordinate-frame metadata.
 - Reject unsupported schema versions and stale/duplicate sequences at ingestion boundaries.
-- Separate synthetic values, estimates and measured values in the schema and UI.
+- Send only measured values. A missing measurement is left out, not replaced (amended in 1.0.0).
 - Treat a manifest as a record of experiment inputs and configuration, not as proof that a run is reproducible until all referenced artifacts are retained.
 
 ## Initial telemetry envelope

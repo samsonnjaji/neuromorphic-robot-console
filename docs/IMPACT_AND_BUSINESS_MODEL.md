@@ -52,7 +52,7 @@ Pricing should be based on pilot interviews and willingness-to-pay evidence, not
 
 ## First 12-month validation path
 
-1. Deliver a reproducible simulator and experiment workflow.
+1. Deliver live robot telemetry and a reproducible experiment workflow.
 2. Recruit two or three university/research pilot teams.
 3. Integrate at least one real sensor recording pipeline.
 4. Run a benchmark using labelled adverse-condition data.

@@ -1,0 +1,59 @@
+package com.samsonnjaji.nrc
+
+import com.samsonnjaji.nrc.app.LinkStatus
+import com.samsonnjaji.nrc.app.STALE_AFTER_MS
+import com.samsonnjaji.nrc.app.fixed
+import com.samsonnjaji.nrc.app.formatTimestamp
+import com.samsonnjaji.nrc.app.linkStatus
+import com.samsonnjaji.nrc.data.platform.AppSettings
+import com.samsonnjaji.nrc.data.platform.problem
+import com.samsonnjaji.nrc.data.telemetry.reconnectDelayMs
+import com.samsonnjaji.nrc.data.transport.TelemetryConnectionState
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+
+class ConsoleRulesTest {
+    @Test
+    fun aReplayedServerSnapshotIsNeverShownAsLive() {
+        val connected = TelemetryConnectionState.CONNECTED
+        assertEquals(LinkStatus.WAITING, linkStatus(connected, 0, 0))
+        assertEquals(LinkStatus.STALE, linkStatus(connected, 1, 0))
+        assertEquals(LinkStatus.LIVE, linkStatus(connected, 2, 100))
+        assertEquals(LinkStatus.STALE, linkStatus(connected, 50, STALE_AFTER_MS + 1))
+        assertEquals(LinkStatus.OFFLINE, linkStatus(TelemetryConnectionState.RECONNECTING, 50, 0))
+    }
+
+    @Test
+    fun plainHttpIsLimitedToThisDevice() {
+        fun check(url: String, servedFrom: String? = null) =
+            AppSettings(serverUrl = url).problem(servedFrom)
+        listOf("http://127.0.0.1:8080", "http://localhost:8080/", "https://nrc.example.org").forEach { assertNull(check(it), it) }
+        listOf("http://nrc.example.org", "http://localhost.evil.org", "nrc.example.org", "https://a b", "https://user@host", "")
+            .forEach { assertNotNull(check(it), it) }
+        assertNull(check("http://lab.local:8080", servedFrom = "http://lab.local:8080"))
+        val local = AppSettings(serverUrl = "http://localhost:8080")
+        assertNull(local.problem(), "a robot can be chosen later")
+        assertNotNull(local.copy(robotId = "../x").problem())
+        assertNotNull(local.copy(accessToken = "a b").problem())
+    }
+
+    @Test
+    fun reconnectWaitsLongerEachTimeUpToALimit() {
+        assertEquals(500, reconnectDelayMs(0, 1f))
+        assertEquals(4_000, reconnectDelayMs(3, 1f))
+        assertEquals(15_000, reconnectDelayMs(99, 1f))
+        assertEquals(7_500, reconnectDelayMs(99, 0f))
+    }
+
+    @Test
+    fun numbersKeepTheirWidth() {
+        assertEquals("0.30", 0.3f.fixed(2))
+        assertEquals("-0.05", (-0.05f).fixed(2))
+        assertEquals("0.00", (-0.001f).fixed(2))
+        assertEquals("12", 12.4f.fixed(0))
+        assertEquals("no data", Float.NaN.fixed(1))
+        assertEquals("1970-01-01 00:00 UTC", formatTimestamp(0))
+    }
+}

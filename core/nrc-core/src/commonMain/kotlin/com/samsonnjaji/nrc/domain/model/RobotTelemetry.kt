@@ -6,7 +6,8 @@ import kotlinx.serialization.Serializable
 data class Detection(
     val label: String,
     val confidence: Float,
-    val bearingDegrees: Float
+    /** Positive to the right. Null when the camera's geometry is unknown. */
+    val bearingDegrees: Float? = null
 )
 
 @Serializable
@@ -43,26 +44,28 @@ data class SnnLayerActivity(
         else (activeNeurons.toFloat() / neuronCount).coerceIn(0f, 1f)
 }
 
+/**
+ * One telemetry snapshot. Null means the robot does not report that value, or stopped reporting it;
+ * publishers must never fill a gap with a plausible number.
+ */
 @Serializable
 data class RobotTelemetry(
     val sequence: Long = 0,
     val timestampMs: Long = 0,
-    val connected: Boolean = true,
-    val batteryPercent: Int = 100,
-    val linearVelocityMps: Float = 0f,
-    val angularVelocityRadS: Float = 0f,
-    val xMeters: Float = 0f,
-    val yMeters: Float = 0f,
-    val headingRadians: Float = 0f,
-    val cpuLoadPercent: Int = 0,
-    val inferenceLatencyMs: Float = 0f,
-    val eventRateHz: Int = 0,
-    val targetSpeedMps: Float = 0f,
-    val emergencyStop: Boolean = false,
-    val missionRunning: Boolean = true,
-    val detections: List<Detection> = emptyList(),
+    val batteryPercent: Int? = null,
+    val linearVelocityMps: Float? = null,
+    val angularVelocityRadS: Float? = null,
+    val xMeters: Float? = null,
+    val yMeters: Float? = null,
+    val headingRadians: Float? = null,
+    val cpuLoadPercent: Int? = null,
+    val inferenceLatencyMs: Float? = null,
+    val eventRateHz: Int? = null,
+    val emergencyStop: Boolean? = null,
+    /** An empty list means a detector is running and sees nothing. */
+    val detections: List<Detection>? = null,
     val snnLayers: List<SnnLayerActivity> = emptyList(),
     val lidar: List<LidarPoint> = emptyList(),
     val events: List<EventSample> = emptyList(),
-    val imu: ImuReading = ImuReading(0f, 0f, 9.81f, 0f)
+    val imu: ImuReading? = null
 )
