@@ -4,45 +4,42 @@
 
 It connects sensor observability, event-based perception, neuromorphic benchmarking, controlled environmental stress testing and reproducible experiment analysis.
 
-## Product direction
+![NRC live view](docs/images/live.png)
 
-NRC is one platform with shared experiment contracts and multiple clients:
+## Get started
 
-- **Android:** field monitoring, alerts and experiment review.
-- **Desktop:** engineering console, sensor visualisation, replay and analysis.
-- **Web:** team collaboration, experiment registry and report review (planned).
-- **Shared core:** common domain models, validation, scenario logic and experiment metrics.
-- **Platform API:** experiment metadata, telemetry ingestion and live stream distribution.
-- **Edge gateway:** Python offline MCAP inspection and recording-ingestion client v1; local API/RustFS end-to-end verification and live ROS 2 subscriptions remain outstanding.
-- **Inference runtime:** separate workers for conventional and spiking neural networks (planned).
+You need JDK 17. No robot, server or account is needed: the built-in simulator runs offline.
 
-The target architecture is staged. A planned component is not considered implemented until it exists, builds and passes tests.
+```powershell
+.\gradlew.bat :composeApp:run
+```
 
-## Current prototype and platform foundation
+| Client | Command |
+| --- | --- |
+| Desktop | `gradlew :composeApp:run` |
+| Desktop installer for this system | `gradlew :composeApp:packageDistributionForCurrentOS` |
+| Android (needs Android SDK 37) | `gradlew :androidApp:assembleDebug` |
+| Web, served by the API | `gradlew :platform-api:installDist`, then see [Run an NRC server](deploy/server/README.md) |
 
-- Independent Kotlin Multiplatform `nrc-core` module for shared domain and experiment logic.
-- Kotlin Multiplatform Compose application foundation for Android and desktop.
-- Hardware-free robot telemetry simulator.
-- Event-camera and 2D LiDAR views.
-- IMU, pose, detection and SNN activity telemetry.
-- Simulated speed guard and emergency-stop state.
-- Bounded mission recording and timestamped replay.
-- Versioned telemetry envelope and stream validation.
-- Environment Robustness Lab with deterministic synthetic stress profiles.
-- Versioned in-memory experiment manifest attached to stress-test reports.
-- Ktor Platform API MVP: health, experiment/run/recording lifecycle, telemetry ingestion and WebSocket fan-out.
-- PostgreSQL repositories for experiment definitions, experiment runs, recording-session metadata and artifact metadata, using HikariCP and Flyway migrations.
-- S3-compatible artifact storage with RustFS locally, presigned single-part/multipart uploads, and server-side size/SHA-256 verification.
-- Python edge-gateway CLI for offline MCAP inspection, channel/schema/timestamp indexing, explicit source-origin labels, versioned provenance manifests, and verified artifact upload.
-- Background cleanup for expired pending/failed uploads, including multipart aborts and retryable object deletion.
-- Persistent experiment-run lifecycle with source-revision/configuration provenance and validated state transitions.
-- Recording-session metadata lifecycle for MCAP, ROSBAG2, NRC_JSONL and other recording formats.
-- Local PostgreSQL Docker Compose configuration.
-- Desktop API-relay mode that publishes synthetic telemetry through the API and reads it back over WebSocket.
-- OpenAPI 3.1 route documentation and JSON Schema contract validation in CI.
-- Gradle 9.7.0 wrapper for reproducible local builds.
+## What it does
 
-**Current limitations:** the API has no user/device authentication yet and binds to localhost by default. Artifact upload is not yet integrated into the desktop/Android user interface. The offline MCAP importer indexes recording metadata and uploads untouched MCAP files; it does not decode CDR payloads. Its manifest distinguishes physical-sensor, simulated, dataset and unknown origins from the recorded ingestion mode. A separate bounded `sensor.observation` REST/WebSocket path now accepts compact decoded samples, but its fan-out is in memory and not durable. Live ROS 2 subscriptions/decoders, inference workers and the web client remain planned. Background cleanup applies to expired pending/failed uploads; retention policies for verified artifacts are not implemented. Live telemetry fan-out is in memory. Desktop API-relay mode is synthetic and read-only; it is not a real robot connection. Current robustness profiles are illustrative synthetic perturbations, not calibrated weather physics, measured model accuracy or safety certification.
+- **Live:** event camera, LiDAR with the driven path, spiking-network activity, readings with 30 seconds of history, and alerts.
+- **Conditions:** preview rain, fog, low light and dust on the current frame, then compare every condition over the same live or recorded frames and export the report.
+- **Missions:** record telemetry to the device, replay it with seek and speed control, and exchange missions as files or CSV.
+- **Experiments:** publish comparisons to a shared server and review past runs.
+- **Server:** experiment, run and recording lifecycle in PostgreSQL, checksum-verified uploads to S3-compatible storage, telemetry ingestion and WebSocket streams, protected by an access token.
+- **Edge gateway:** inspects and uploads MCAP recordings and captures an explicit list of ROS 2 topics, read-only.
+
+Android, desktop and web share one Kotlin codebase, including the interface.
+
+## Limits you should know
+
+- Condition profiles are **illustrative synthetic perturbations**. They are not calibrated weather physics, measured model accuracy or a safety certification.
+- NRC runs no perception models itself. It shows the results a robot or the simulator reports.
+- The ROS 2 gateway records topics to files. It does not decode them into the live view yet. Any program can publish live telemetry through the [API](docs/api/README.md).
+- Everyone with the server's access token has full access. There are no user accounts or roles yet.
+- Live telemetry fan-out is in memory, so run one API instance.
+- ROS 2 capture has been tested with a simulated recorder, not yet with real sensors.
 
 ## Architecture and engineering plan
 
@@ -57,6 +54,9 @@ The target architecture is staged. A planned component is not considered impleme
 - [Product specification](docs/PRODUCT_SPEC.md)
 - [Environment Robustness Lab](docs/ROBUSTNESS_LAB.md)
 - [Edge Gateway](docs/EDGE_GATEWAY.md)
+- [Run an NRC server](deploy/server/README.md)
+- [Releasing](docs/RELEASING.md)
+- [Changelog](CHANGELOG.md)
 - [Market positioning](docs/MARKET_POSITIONING.md)
 - [Social impact and business model](docs/IMPACT_AND_BUSINESS_MODEL.md)
 - [Start guide](START_HERE.md)
@@ -72,4 +72,4 @@ The target architecture is staged. A planned component is not considered impleme
 
 ## Safety
 
-The current application is simulator-first and NRC is not a safety-rated controller. The first platform release is read-only: physical robot commands remain disabled until a separate safety architecture, independent controller-side limits, authentication, watchdogs and hardware emergency-stop requirements are implemented and independently tested.
+NRC is not a safety-rated controller. The emergency stop and speed control act only on the built-in simulator. NRC is read-only towards robots: physical robot commands remain disabled until a separate safety architecture, independent controller-side limits, authentication, watchdogs and hardware emergency-stop requirements are implemented and independently tested.

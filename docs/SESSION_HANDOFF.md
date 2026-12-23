@@ -1,5 +1,7 @@
 # NRC Session Handoff
 
+> **2026-12-23, branch `release/v1.0`:** version 1.0.0 is prepared. PR #19's ROS 2 capture is merged without its duplicate sensor contract. New: web client, saved missions, condition comparison, in-app server connection, API token, server container and release pipeline. See [CHANGELOG.md](../CHANGELOG.md) and [RELEASING.md](RELEASING.md). The sections below describe the state before 1.0.0.
+
 **Last updated:** 2026-11-16  
 **Repository:** https://github.com/samsonnjaji/neuromorphic-robot-console  
 **Base branch:** `main`  

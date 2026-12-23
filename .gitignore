@@ -10,3 +10,7 @@ Thumbs.db
 .env
 .env.*
 !.env.example
+
+# Android signing keys
+*.jks
+*.keystore

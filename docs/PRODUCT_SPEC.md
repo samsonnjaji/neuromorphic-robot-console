@@ -28,20 +28,11 @@ Robotics teams often have separate tools for sensor visualization, simulation, m
 6. Trace model outputs and robot decisions over a shared timeline.
 7. Record, replay and export a reproducible experiment report.
 
-## Current prototype
+## Current release
 
-- Kotlin Multiplatform shared application for Android and desktop.
-- Hardware-free 10 Hz robot telemetry simulator.
-- Event-camera and 2D LiDAR visualisation.
-- IMU, pose, detection and SNN activity telemetry.
-- Simulated speed guard and emergency-stop state.
-- Bounded in-memory mission recording and timestamped replay.
-- Versioned telemetry envelope and sequence/schema validation.
-- Environment Robustness Lab with clear, rain, fog, low-light and dust/smoke profiles.
-- Deterministic synthetic perturbations for LiDAR returns, event samples, detection confidence and inference latency.
-- Versioned in-memory ExperimentManifest with experiment ID, source type/ID, source sequence/timestamp, model identity and scenario coefficients.
+Version 1.0.0 covers steps 1 to 3, 6 and 7 of the core workflow for simulated, relayed and API-published telemetry. The feature list is in the [README](../README.md).
 
-**Prototype limitation:** the current environment profiles are illustrative coefficients. They are not calibrated weather physics, measured model accuracy or safety certification. Current manifests describe simulated runs; persistent export and real dataset provenance are not implemented yet.
+**Limitation:** the environment profiles are illustrative coefficients. They are not calibrated weather physics, measured model accuracy or safety certification. Steps 4 and 5 need an inference runtime and labelled data, which do not exist yet.
 
 ## Target differentiated capabilities (roadmap)
 
@@ -63,14 +54,10 @@ Robotics teams often have separate tools for sensor visualization, simulation, m
 
 ## Next milestones
 
-1. Complete the environment robustness prototype and its automated tests.
-2. Verify Android and desktop builds.
-3. Serialize experiment manifests and add reproducible report export.
-4. Implement a read-only WebSocket telemetry adapter.
-5. Build a separate ROS 2 gateway.
-6. Ingest real adverse-weather/event-vision recordings.
-7. Compare one conventional detector and one SNN on identical labelled inputs.
-8. Add hardware-specific power and latency instrumentation.
+1. Ingest real adverse-weather and event-vision recordings.
+2. Compare one conventional detector and one SNN on identical labelled inputs.
+3. Add hardware-specific power and latency instrumentation.
+4. Add user accounts, roles and organisation boundaries.
 
 ## Success criteria
 

@@ -106,7 +106,7 @@ $env:NRC_ROBOT_ID = "nrc-desktop-relay"
 .\gradlew.bat :composeApp:run
 ```
 
-The desktop client generates clearly labelled synthetic simulator telemetry, POSTs each snapshot to the API, subscribes to the robot's WebSocket stream and renders the snapshots received back. The dashboard should show `API RELAY · SYNTHETIC ONLINE` and live event-camera, LiDAR, IMU and SNN panels. This is not a physical robot connection and does not enable actuation.
+The desktop client generates clearly labelled synthetic simulator telemetry, POSTs each snapshot to the API, subscribes to the robot's WebSocket stream and renders the snapshots received back. The status line should read `Live relay of simulated data`, and the Live screen should show the camera, LiDAR, readings and spiking-network panels. You can choose the same mode in the app under Settings, `Test a server with simulated data`; settings saved in the app take precedence over these variables. This is not a physical robot connection and does not enable actuation.
 
 ## 6. Verify experiment, recording and artifact persistence
 
@@ -281,7 +281,7 @@ $env:NRC_ROBOT_ID = "nrc-desktop-relay"
 .\gradlew.bat :composeApp:run
 ```
 
-The desktop client generates clearly labelled synthetic simulator telemetry, POSTs each snapshot to the API, subscribes to the robot's WebSocket stream and renders the snapshots received back. The dashboard should show `API RELAY · SYNTHETIC ONLINE` and live event-camera, LiDAR, IMU and SNN panels. This is not a physical robot connection and does not enable actuation.
+The desktop client generates clearly labelled synthetic simulator telemetry, POSTs each snapshot to the API, subscribes to the robot's WebSocket stream and renders the snapshots received back. The status line should read `Live relay of simulated data`, and the Live screen should show the camera, LiDAR, readings and spiking-network panels. You can choose the same mode in the app under Settings, `Test a server with simulated data`; settings saved in the app take precedence over these variables. This is not a physical robot connection and does not enable actuation.
 
 ## 6. Verify experiment, recording and artifact persistence
 

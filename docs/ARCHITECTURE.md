@@ -5,13 +5,13 @@ This document describes the current Kotlin application and local platform API. T
 ## Current application and core
 
 ```text
-             ANDROID / DESKTOP CLIENTS
+          ANDROID / DESKTOP / WEB CLIENTS
              Compose Multiplatform UI
                        |
              +---------v----------+
              |     composeApp     |
-             | dashboard + demo   |
-             | telemetry source   |
+             | NrcConsole + UI    |
+             | sim + API sources  |
              +---------+----------+
                        |
              +---------v----------+
@@ -34,6 +34,8 @@ This document describes the current Kotlin application and local platform API. T
              | experiment meta   |
              +------------------+
 ```
+
+`NrcConsole` holds all client behaviour and exposes one `ConsoleState`; the screens only draw it. Each platform supplies an `NrcPlatform`: where documents are stored and how files are opened and saved. Replay selects which frames are shown and never writes to the live source.
 
 ## Current application principles
 

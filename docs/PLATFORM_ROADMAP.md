@@ -51,8 +51,9 @@ This roadmap sequences platform work so that every phase produces a usable, test
 - [x] Add local RustFS Compose service and CI integration tests.
 - [x] Add expiry tracking and background cleanup for abandoned pending/failed uploads, including multipart abort and retryable object deletion.
 - [ ] Add retention policies and quota-based lifecycle management for verified artifacts.
-- [ ] Add authentication and device credentials.
-- [ ] Verify Android API integration after desktop behavior is validated.
+- [x] Add a shared access token, required before the API can listen beyond loopback (1.0.0).
+- [ ] Add user accounts and per-device credentials.
+- [x] Connect Android to the API through the shared client (1.0.0). A run on a physical phone is still open.
 
 **Local baseline verification:** the user completed Windows 11/JDK 17, PostgreSQL, API, desktop REST/WebSocket relay and Android debug build smoke tests on 2026-11-15.
 
@@ -75,7 +76,7 @@ This roadmap sequences platform work so that every phase produces a usable, test
 - [x] Generate a versioned provenance manifest with explicit data origin and recorded-ingestion mode; upload the original MCAP plus manifest through the verified artifact workflow.
 - [ ] Complete the local gateway-to-Ktor/RustFS synthetic MCAP smoke test.
 - [x] Add a separate bounded sensor-observation v1 contract and API/WebSocket fan-out; preserve source clock domain and do not synthesize missing snapshot fields.
-- [ ] Implement explicitly configured, read-only ROS 2 subscriptions.
+- [x] Capture an explicit allowlist of ROS 2 topics to MCAP, read-only (PR #19). Not yet run against real publishers.
 - [ ] Decode selected ROS 2 message types and preserve source timestamps, frame IDs, units and provenance.
 - [ ] Add bounded live buffering, explicit backpressure/drop metrics and reconnect behavior.
 - [ ] Support ROS bag import and validate one real sensor recording end-to-end.
@@ -90,6 +91,7 @@ This roadmap sequences platform work so that every phase produces a usable, test
 - [ ] Run a conventional detector and an SNN on identical input data.
 - [ ] Use labelled data for precision, recall, mAP or task-appropriate metrics.
 - [ ] Measure latency, memory and power when supported.
+- [x] Export condition comparisons with source, model and threshold (1.0.0).
 - [ ] Export experiment reports with dataset/model/configuration/commit provenance.
 
 **Exit criteria:** at least one documented baseline comparison is reproducible and clearly separates measured values from estimates.
@@ -98,8 +100,9 @@ This roadmap sequences platform work so that every phase produces a usable, test
 
 **Goal:** enable browser-based team workflows.
 
-- [ ] Build web client against the same versioned API.
-- [ ] Add experiment registry, report review and team collaboration.
+- [x] Build web client against the same versioned API (1.0.0).
+- [x] Add experiment registry and report review (1.0.0).
+- [ ] Add team collaboration.
 - [ ] Add identity, roles and organisation isolation.
 - [ ] Add audit events and access controls.
 
@@ -109,7 +112,7 @@ This roadmap sequences platform work so that every phase produces a usable, test
 
 **Goal:** support labs and commercial customers with different data constraints.
 
-- [ ] Package services with repeatable deployment manifests.
+- [x] Package the server with a Dockerfile and Compose file (1.0.0).
 - [ ] Add backups, observability and operational monitoring.
 - [ ] Support customer-controlled storage and local-only deployments.
 - [ ] Add tenant provisioning, quotas and subscription entitlements only after customer validation.

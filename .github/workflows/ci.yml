@@ -78,7 +78,10 @@ jobs:
           NRC_DB_CREDENTIAL: ci-public-fixture-db
           NRC_OBJECT_STORE_ACCESS_KEY: ci-public-fixture-access
           NRC_OBJECT_STORE_SECRET_KEY: ci-public-fixture-object-key
-        run: docker compose -f deploy/local/compose.yaml config --quiet
+          NRC_API_TOKEN: ci-public-fixture-api-token
+        run: |
+          docker compose -f deploy/local/compose.yaml config --quiet
+          docker compose -f deploy/server/compose.yaml config --quiet
 
       - name: Set up Java
         uses: actions/setup-java@v4
@@ -105,6 +108,9 @@ jobs:
 
       - name: Run core, desktop and platform API tests
         run: ./gradlew :nrc-core:jvmTest :composeApp:jvmTest :composeApp:compileKotlinJvm :platform-api:test
+
+      - name: Build web client and server distribution
+        run: ./gradlew :platform-api:installDist
 
       - name: Build Android application
         run: ./gradlew :androidApp:assembleDebug
