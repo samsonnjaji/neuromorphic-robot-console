@@ -25,10 +25,17 @@ In Render choose **New**, **Blueprint** and this repository, or your fork. It re
 
 Then enter the server's `https://` address and the token in the app's Settings.
 
-## 3. Your own domain
+## 3. Web app on Cloudflare (optional)
 
-Add it under the service's **Settings**, **Custom Domains**, and create the DNS record that Render shows.
+Cloudflare can serve the web app and pass API calls to the server. The page then opens at once even while the server is asleep, and your own domain does not use up one of Render's.
+
+1. Unpack `platform-api-<version>.zip` from the [release](https://github.com/samsonnjaji/neuromorphic-robot-console/releases) and copy its `web` folder to `deploy/cloudflare/web`. Delete the `.map` file and copy `deploy/cloudflare/_headers` into the folder.
+2. In [`wrangler.jsonc`](../cloudflare/wrangler.jsonc), set `NRC_SERVER` to the address that Render shows for your server.
+3. Run `npx wrangler deploy` in `deploy/cloudflare`.
+4. Add your domain to the worker under **Settings**, **Domains & Routes**.
+
+Without Cloudflare, add the domain under the Render service's **Settings**, **Custom Domains**.
 
 ## Update
 
-Change `NRC_VERSION` in the [`Dockerfile`](Dockerfile) to a published release and deploy again.
+Change `NRC_VERSION` in the [`Dockerfile`](Dockerfile) to a published release and deploy again. If you use Cloudflare, repeat step 3 with the new release.

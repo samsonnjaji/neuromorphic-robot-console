@@ -2,9 +2,13 @@
 
 ## Unreleased
 
+### Changed
+
+- NRC now has its own license: anyone may use it, but only with a visible acknowledgement. Versions up to 1.1.1 stay under the MIT License.
+
 ### Added
 
-- Setup for a free server on Render with a Supabase database.
+- Setup for a free server on Render with a Supabase database, and for the web app on Cloudflare.
 
 ### Fixed
 
