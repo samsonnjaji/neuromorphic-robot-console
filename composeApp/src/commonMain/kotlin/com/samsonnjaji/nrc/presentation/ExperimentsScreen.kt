@@ -46,7 +46,7 @@ fun ExperimentsScreen(state: ConsoleState, console: NrcConsole, openSettings: ()
             if (experiment.description.isNotBlank()) Text(experiment.description, style = MaterialTheme.typography.bodyMedium)
             Quiet(
                 "${scenarioName(experiment.scenario)}. Source ${experiment.sourceId} (${experiment.sourceType.readable()}). " +
-                    "Model ${experiment.modelIdentifier} ${experiment.modelVersion}."
+                    "Model ${setOf(experiment.modelIdentifier, experiment.modelVersion).joinToString(" ")}."
             )
             SecondaryButton(if (open) "Hide runs" else "Show runs", { console.selectExperiment(if (open) null else experiment.id) })
             if (open) {
