@@ -95,4 +95,34 @@ class ConditionReportTest {
         assertContains(page, "&lt;script&gt;")
         assertEquals(false, "<script" in page)
     }
+
+    @Test
+    fun eachCameraIsCountedByItsOwnMarks() {
+        val both = minute(FieldMark(1, MISSED), FieldMark(2, MISSED), FieldMark(3, FALSE_ALARM, eventCamera = true)).let { mission ->
+            mission.copy(recording = MissionRecording(mission.recording.frames.map { it.copy(telemetry = it.telemetry.copy(eventDetections = listOf(Detection("cone", 0.9f)))) }))
+        }
+        val row = measureCondition(EnvironmentScenario.LOW_LIGHT, listOf(both), 0.7f)
+        assertEquals(2f to 1f, row.mistakesPerMinute to row.eventCamera?.mistakesPerMinute)
+        assertEquals("Low light: the event camera made fewer mistakes, 1.0 per minute against 2.0.", row.twoEyes())
+        assertNull(measureCondition(EnvironmentScenario.FOG, listOf(minute()), 0.7f).twoEyes(), "one detector is not two eyes")
+    }
+
+    @Test
+    fun theTwoNewestModelsAreComparedOnlyInConditionsBothSaw() {
+        fun by(model: String?, at: Long, condition: EnvironmentScenario, vararg marks: FieldMark) =
+            minute(*marks).let { it.copy(header = it.header.copy(id = "$model$at", model = model, createdAtUnixMs = at, condition = condition)) }
+        val missions = listOf(
+            by("v3", 30, EnvironmentScenario.FOG, FieldMark(1, MISSED)), by("v3", 31, EnvironmentScenario.CLEAR, FieldMark(1, MISSED)),
+            by("v2", 20, EnvironmentScenario.FOG, FieldMark(1, MISSED), FieldMark(2, MISSED)), by("v2", 21, EnvironmentScenario.CLEAR),
+            by("v2", 22, EnvironmentScenario.LOW_LIGHT), by("v1", 1, EnvironmentScenario.FOG), by(null, 2, EnvironmentScenario.FOG)
+        )
+        val report = measureMissions("r", 1, "rover", missions.map { it.header }, 0.7f) { header -> missions.first { it.header == header } }
+        val comparison = report.comparison!!
+        assertEquals("v2" to "v3", comparison.before to comparison.after)
+        assertEquals(
+            listOf("Clear: Worse. 0.0 mistakes per minute before, 1.0 after.", "Fog: Better. 2.0 mistakes per minute before, 1.0 after."),
+            comparison.changes.map { it.sentence() }
+        )
+        assertNull(measureMissions("r", 1, "rover", missions.filter { it.header.model == "v2" }.map { it.header }, 0.7f) { missions[0] }.comparison)
+    }
 }

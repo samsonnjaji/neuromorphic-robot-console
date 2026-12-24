@@ -75,6 +75,9 @@ data class ConsoleState(
             open.mission.recording.frames.subList((end - HISTORY_FRAMES).coerceAtLeast(0), end).map { it.telemetry }
         } ?: liveFrames
 
+    /** The robot runs a second detector on its event camera, so mistakes are marked for each camera. */
+    val twoEyes: Boolean get() = frames.any { it.eventDetections != null }
+
     /** Missions a condition comparison can use: labelled ones of the robot on screen. */
     val comparableMissions: List<MissionHeader>
         get() = missions.filter { it.condition != null && it.robotId == settings.robotId }

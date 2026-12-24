@@ -1,11 +1,15 @@
 from __future__ import annotations
 
+import base64
+import io
 import json
 import math
 import threading
 import unittest
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from types import SimpleNamespace as Msg
+
+from PIL import Image
 
 from nrc_edge_gateway.cli import build_parser, main
 from nrc_edge_gateway.ros2_live import (
@@ -119,6 +123,33 @@ class SnapshotTests(unittest.TestCase):
         self.assertEqual(2000, payload["eventRateHz"])
         self.assertLessEqual(len(payload["events"]), 200)
         self.assertEqual({"x": 0.5, "y": 0.25, "polarity": 1}, payload["events"][0])
+
+    def test_each_camera_picture_is_small_and_sent_once(self) -> None:
+        def picture(colour: str) -> Msg:
+            file = io.BytesIO()
+            Image.new("RGB", (1920, 1080), colour).save(file, "JPEG")
+            return Msg(data=file.getvalue())
+
+        self.snapshot.update("camera", picture("red"))
+        first = self.payload()["cameraJpeg"]
+        with Image.open(io.BytesIO(base64.b64decode(first))) as sent:
+            self.assertEqual((480, 270), sent.size)
+        self.assertNotIn("cameraJpeg", self.payload(), "a picture is not repeated")
+        self.clock.now += 0.1
+        self.snapshot.update("camera", picture("blue"))
+        self.assertNotIn("cameraJpeg", self.payload(), "pictures come at most twice a second")
+        self.clock.now += 0.5
+        with self.assertLogs("nrc-edge", "WARNING"):
+            self.snapshot.update("camera", Msg(data=b"not a picture"))
+        self.clock.now += 0.5
+        self.snapshot.update("camera", picture("blue"))
+        self.assertNotEqual(first, self.payload()["cameraJpeg"])
+
+    def test_the_event_camera_detector_is_reported_separately(self) -> None:
+        self.snapshot.update("camera-info", Msg(k=[100.0, 0, 320.0, 0, 100.0, 240.0, 0, 0, 1]))
+        self.snapshot.update("event-detections", Msg(detections=[detection(0.8, 420.0)]))
+        self.assertEqual([{"label": "cone", "confidence": 0.8}], self.payload()["eventDetections"])
+        self.assertNotIn("detections", self.payload())
 
     def test_malformed_spiking_layers_are_ignored(self) -> None:
         with self.assertLogs("nrc-edge", "WARNING"):

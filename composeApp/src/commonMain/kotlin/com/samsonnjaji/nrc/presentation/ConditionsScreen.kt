@@ -32,7 +32,10 @@ import com.samsonnjaji.nrc.domain.robustness.ConditionReport
 import com.samsonnjaji.nrc.domain.robustness.ConditionRow
 import com.samsonnjaji.nrc.domain.robustness.EnvironmentScenario
 import com.samsonnjaji.nrc.domain.robustness.finding
+import com.samsonnjaji.nrc.domain.robustness.ModelChange
 import com.samsonnjaji.nrc.domain.robustness.notTested
+import com.samsonnjaji.nrc.domain.robustness.sentence
+import com.samsonnjaji.nrc.domain.robustness.twoEyes
 import kotlin.math.roundToInt
 
 @Composable
@@ -118,14 +121,19 @@ fun ReportResult(report: ConditionReport) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         if (maxWidth >= 620.dp) ReportTable(report.rows) else ReportList(report.rows)
     }
-    val gaps = report.notTested()
-    if (gaps.isNotEmpty()) {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("What was not tested", style = MaterialTheme.typography.titleSmall)
-            gaps.forEach { Quiet(it, Modifier.widthIn(max = 600.dp)) }
-        }
-    }
+    Findings("Normal camera and event camera", report.rows.mapNotNull { it.twoEyes() })
+    report.comparison?.let { Findings("From ${it.before} to ${it.after}", it.changes.map(ModelChange::sentence)) }
+    Findings("What was not tested", report.notTested())
     Quiet(report.limitation, Modifier.widthIn(max = 600.dp))
+}
+
+@Composable
+private fun Findings(title: String, lines: List<String>) {
+    if (lines.isEmpty()) return
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(title, style = MaterialTheme.typography.titleSmall)
+        lines.forEach { Text(it, Modifier.widthIn(max = 600.dp), style = MaterialTheme.typography.bodyMedium) }
+    }
 }
 
 @Composable

@@ -10,7 +10,8 @@ requires-python = ">=3.12"
 dependencies = ["mcap==1.6.0"]
 
 [project.optional-dependencies]
-test = ["jsonschema==4.23.0"]
+camera = ["pillow>=10"]
+test = ["jsonschema==4.23.0", "pillow>=10"]
 
 [project.scripts]
 nrc-edge = "nrc_edge_gateway.cli:main"

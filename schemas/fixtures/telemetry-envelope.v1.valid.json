@@ -24,6 +24,8 @@
         "bearingDegrees": -12.5
       }
     ],
+    "eventDetections": [],
+    "cameraJpeg": "/9j/4AAQSkZJRg==",
     "snnLayers": [
       {
         "layerName": "ALIF-1",

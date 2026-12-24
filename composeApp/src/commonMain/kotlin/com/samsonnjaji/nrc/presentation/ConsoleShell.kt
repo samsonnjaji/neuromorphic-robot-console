@@ -92,9 +92,9 @@ fun ConsoleShell(state: ConsoleState, console: NrcConsole, startScreen: Screen =
                 if (wide) SideNavigation(screen) { screen = it }
                 Column(Modifier.weight(1f).fillMaxHeight()) {
                     StatusBar(state, console, screen, wide) { screen = Screen.SETTINGS }
-                    state.player?.let { ReplayBar(it, console, wide) }
+                    state.player?.let { ReplayBar(it, state.twoEyes, console, wide) }
                     if (state.player == null) state.recording?.let {
-                        BarSurface(wide) { FieldTest(it.marks, it.marks.isNotEmpty(), console, "Watch the robot. Tap when it gets something wrong.") }
+                        BarSurface(wide) { FieldTest(it.marks, it.marks.isNotEmpty(), state.twoEyes, console, "Watch the robot. Tap when it gets something wrong.") }
                     }
                     // Each screen keeps its own scroll position from the top.
                     key(screen) {
@@ -238,7 +238,7 @@ private fun LinkLine(state: ConsoleState) {
 }
 
 @Composable
-private fun ReplayBar(player: Player, console: NrcConsole, wide: Boolean) {
+private fun ReplayBar(player: Player, twoEyes: Boolean, console: NrcConsole, wide: Boolean) {
     BarSurface(wide) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -264,7 +264,7 @@ private fun ReplayBar(player: Player, console: NrcConsole, wide: Boolean) {
             ) { Text(player.speed.toString().removeSuffix(".0") + "×") }
         }
         val marks = player.mission.header.marks.orEmpty()
-        FieldTest(marks, marks.any { it.offsetMs <= player.positionMs }, console, "Tap when the robot got something wrong.")
+        FieldTest(marks, marks.any { it.offsetMs <= player.positionMs }, twoEyes, console, "Tap when the robot got something wrong.")
     }
 }
 
@@ -277,7 +277,7 @@ private fun BarSurface(wide: Boolean, content: @Composable ColumnScope.() -> Uni
 
 /** Two large targets, usable without looking away from the robot for long. */
 @Composable
-private fun FieldTest(marks: List<FieldMark>, canUndo: Boolean, console: NrcConsole, hint: String) {
+private fun FieldTest(marks: List<FieldMark>, canUndo: Boolean, twoEyes: Boolean, console: NrcConsole, hint: String) {
     Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         val missed = marks.count { it.kind == MistakeKind.MISSED }
         Text(
@@ -286,10 +286,20 @@ private fun FieldTest(marks: List<FieldMark>, canUndo: Boolean, console: NrcCons
         )
         if (canUndo) TextButton(console::undoMark) { Text("Undo") }
     }
+    if (twoEyes) Quiet("Normal camera")
+    MistakeButtons { console.markMistake(it) }
+    if (twoEyes) {
+        Quiet("Event camera", Modifier.padding(top = 8.dp))
+        MistakeButtons { console.markMistake(it, eventCamera = true) }
+    }
+}
+
+@Composable
+private fun MistakeButtons(mark: (MistakeKind) -> Unit) {
     Row(Modifier.fillMaxWidth().padding(end = 8.dp), Arrangement.spacedBy(10.dp)) {
         MistakeKind.entries.forEach { kind ->
             Button(
-                { console.markMistake(kind) }, Modifier.weight(1f).height(56.dp), shape = ControlShape,
+                { mark(kind) }, Modifier.weight(1f).height(56.dp), shape = ControlShape,
                 colors = ButtonDefaults.buttonColors(containerColor = colors.panelTop, contentColor = colors.ink)
             ) { Text(kind.displayName, maxLines = 1, softWrap = false) }
         }

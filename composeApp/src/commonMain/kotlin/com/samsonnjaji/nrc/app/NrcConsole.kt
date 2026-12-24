@@ -24,7 +24,7 @@ import com.samsonnjaji.nrc.domain.model.RobotTelemetry
 import com.samsonnjaji.nrc.domain.robustness.ConditionReport
 import com.samsonnjaji.nrc.domain.robustness.EnvironmentScenario
 import com.samsonnjaji.nrc.domain.robustness.ExperimentSourceType
-import com.samsonnjaji.nrc.domain.robustness.measureCondition
+import com.samsonnjaji.nrc.domain.robustness.measureMissions
 import com.samsonnjaji.nrc.domain.robustness.toHtml
 import com.samsonnjaji.nrc.domain.robustness.toMarkdown
 import kotlin.random.Random
@@ -311,7 +311,7 @@ class NrcConsole(
     /** One change at a time: two quick taps must not overwrite each other. */
     private fun changeHeader(id: String, change: (MissionHeader) -> MissionHeader) = attempt("The change could not be saved") {
         headerChange.withLock {
-            val mission = loadMission(id)
+            val mission = _state.value.player?.mission?.takeIf { it.header.id == id } ?: loadMission(id)
             val header = change(mission.header)
             saveMission(header, mission.recording)
             updatePlayer { if (it.mission.header.id == id) it.copy(mission = it.mission.copy(header = header)) else it }
@@ -324,7 +324,8 @@ class NrcConsole(
     // region Field test
 
     /** Marks a mistake at this moment, in the mission being replayed or else in the one being recorded. */
-    fun markMistake(kind: MistakeKind) = changeMarks { marks, now -> (marks + FieldMark(now, kind)).sortedBy { it.offsetMs } }
+    fun markMistake(kind: MistakeKind, eventCamera: Boolean = false) =
+        changeMarks { marks, now -> (marks + FieldMark(now, kind, eventCamera)).sortedBy { it.offsetMs } }
 
     /** Removes the last mark up to this moment. */
     fun undoMark() = changeMarks { marks, now -> marks.filterIndexed { index, _ -> index != marks.indexOfLast { it.offsetMs <= now } } }
@@ -406,16 +407,9 @@ class NrcConsole(
         attempt("The comparison failed") {
             try {
                 val now = Clock.System.now().toEpochMilliseconds()
-                val rows = EnvironmentScenario.entries.mapNotNull { condition ->
-                    val recordings = missions.filter { it.condition == condition }.map { loadMission(it.id) }
-                    if (recordings.isEmpty()) null
-                    else withContext(Dispatchers.Default) { measureCondition(condition, recordings, confidenceThreshold) }
+                val report = withContext(Dispatchers.Default) {
+                    measureMissions("NRC-${newId(now)}", now, state.settings.robotId, missions, confidenceThreshold) { loadMission(it.id) }
                 }
-                val report = ConditionReport(
-                    id = "NRC-${newId(now)}", createdAtUnixMs = now, robotId = state.settings.robotId,
-                    confidenceThreshold = confidenceThreshold, missionNames = missions.map { it.name }, rows = rows,
-                    models = missions.mapNotNull { it.model }.distinct()
-                )
                 _state.update { it.copy(report = report) }
             } finally {
                 _state.update { it.copy(comparing = false) }

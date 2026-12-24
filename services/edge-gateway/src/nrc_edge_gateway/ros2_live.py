@@ -6,7 +6,9 @@ the value disappears from the snapshot instead of repeating the last reading.
 
 from __future__ import annotations
 
+import base64
 import http.client
+import io
 import json
 import logging
 import math
@@ -25,6 +27,10 @@ STALE_AFTER_SECONDS = 2.0
 BATTERY_STALE_AFTER_SECONDS = 30.0
 MAX_LIDAR_POINTS = 180
 MAX_EVENTS = 200
+# Two small pictures a second are enough to see what the robot sees, and fit through a phone connection.
+CAMERA_INTERVAL_SECONDS = 0.5
+CAMERA_SIZE = (480, 360)
+CAMERA_QUALITY = 60
 
 # option name -> (ROS message type, what it feeds)
 TOPICS = {
@@ -34,6 +40,8 @@ TOPICS = {
     "battery": ("sensor_msgs/msg/BatteryState", "battery charge"),
     "emergency-stop": ("std_msgs/msg/Bool", "emergency stop state"),
     "detections": ("vision_msgs/msg/Detection2DArray", "detected objects"),
+    "camera": ("sensor_msgs/msg/CompressedImage", "camera picture"),
+    "event-detections": ("vision_msgs/msg/Detection2DArray", "objects detected with the event camera"),
     "camera-info": ("sensor_msgs/msg/CameraInfo", "camera geometry, for the direction of detections"),
     "events": ("event_camera_msgs/msg/EventPacket", "event camera"),
     "inference-latency-ms": ("std_msgs/msg/Float32", "model inference time in milliseconds"),
@@ -65,6 +73,8 @@ class TelemetrySnapshot:
         self._values: dict[str, tuple[float, Any]] = {}
         self._event_counts: deque[tuple[float, int]] = deque()
         self.event_decoder: Any = None
+        self._camera_due = -math.inf
+        self._camera_sent: Any = None
 
     def update(self, source: str, message: Any) -> None:
         """Converts one ROS message. A message that cannot be used is dropped, never guessed at."""
@@ -95,6 +105,10 @@ class TelemetrySnapshot:
             while self._event_counts and now - self._event_counts[0][0] > 1.0:
                 self._event_counts.popleft()
             event_rate = sum(count for _, count in self._event_counts)
+            # Each picture is sent once, so faster snapshots and recordings stay small.
+            picture = fresh.get("camera")
+            new_picture = picture if picture is not self._camera_sent else None
+            self._camera_sent = picture
 
         if not fresh.keys() - {"camera-info"}:
             return None
@@ -113,18 +127,21 @@ class TelemetrySnapshot:
             "lidar": fresh.get("scan"),
             "events": fresh["events"]["samples"] if "events" in fresh else None,
             "snnLayers": fresh.get("snn"),
-            "detections": self._detections(fresh),
+            "detections": self._detections(fresh, "detections"),
+            "eventDetections": self._detections(fresh, "event-detections"),
+            "cameraJpeg": new_picture,
         }
         if payload.get("angularVelocityRadS") is None:
             payload["angularVelocityRadS"] = imu.get("turn_rate")
         return {key: value for key, value in payload.items() if value is not None}
 
     @staticmethod
-    def _detections(fresh: dict[str, Any]) -> list[dict[str, Any]] | None:
-        found = fresh.get("detections")
+    def _detections(fresh: dict[str, Any], source: str) -> list[dict[str, Any]] | None:
+        found = fresh.get(source)
         if found is None:
             return None
-        camera = fresh.get("camera-info")
+        # The geometry is that of the normal camera, so it says nothing about the event camera.
+        camera = fresh.get("camera-info") if source == "detections" else None
         result = []
         for label, confidence, pixel_x in found:
             detection: dict[str, Any] = {"label": label, "confidence": confidence}
@@ -217,6 +234,27 @@ class TelemetrySnapshot:
                 confidence = round(min(max(float(best.hypothesis.score), 0.0), 1.0), 3)
                 found.append((str(best.hypothesis.class_id), confidence, float(detection.bbox.center.position.x)))
         return found
+
+    _from_event_detections = _from_detections
+
+    def _from_camera(self, message: Any) -> str | None:
+        now = self._clock()
+        if now < self._camera_due:
+            return None
+        self._camera_due = now + CAMERA_INTERVAL_SECONDS
+        from PIL import Image
+
+        try:
+            with Image.open(io.BytesIO(bytes(message.data))) as image:
+                image.draft("RGB", CAMERA_SIZE)
+                picture = image.convert("RGB")
+        except (OSError, ValueError, Image.DecompressionBombError) as failure:
+            LOG.warning("ignored a camera picture that cannot be read: %s", failure)
+            return None
+        picture.thumbnail(CAMERA_SIZE)
+        small = io.BytesIO()
+        picture.save(small, "JPEG", quality=CAMERA_QUALITY)
+        return base64.b64encode(small.getvalue()).decode("ascii")
 
     def _from_events(self, message: Any) -> dict[str, Any] | None:
         width, height = message.width, message.height
@@ -357,6 +395,11 @@ def run_live(options: Ros2LiveOptions, publisher: Any) -> None:
         except ImportError as failure:
             raise Ros2LiveError("event_camera_py is not installed; install ros-$ROS_DISTRO-event-camera-py") from failure
         snapshot.event_decoder = Decoder()
+    if "camera" in options.topics:
+        try:
+            import PIL.Image  # noqa: F401
+        except ImportError as failure:
+            raise Ros2LiveError("Pillow is not installed; install python3-pil to send the camera picture") from failure
     # Best effort and depth 1 accept every publisher and always deliver the newest reading.
     newest = QoSProfile(depth=1, reliability=ReliabilityPolicy.BEST_EFFORT)
     # Every event packet counts towards the event rate, so they queue instead of replacing each other.

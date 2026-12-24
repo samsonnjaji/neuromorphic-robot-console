@@ -13,6 +13,9 @@ fun ConditionReport.notTested(): List<String> = buildList {
         )
     }
     rows.filter { it.confidentPercent == null }.forEach { add("${it.condition.displayName}: the robot reported no detections.") }
+    comparison?.let {
+        if (it.changes.isEmpty()) add("${it.before} and ${it.after} were not recorded in the same condition, so they cannot be compared.")
+    }
     if (models.isEmpty()) add("The perception model was not named.")
     if (models.size > 1) add("The recordings mix ${models.size} models, so a difference can come from the model and not from the condition.")
 }
@@ -29,6 +32,31 @@ fun ConditionReport.finding(): String {
         rows.count { it.confidentPercent != null } < 2 -> "There are not enough detections to compare confidence."
         else -> "No single condition is hardest in these recordings."
     }
+}
+
+/** Which camera made fewer mistakes, condition by condition. */
+fun ConditionRow.twoEyes(): String? {
+    val event = eventCamera ?: return null
+    val name = condition.displayName
+    val normalRate = mistakesPerMinute
+    val eventRate = event.mistakesPerMinute
+    return when {
+        normalRate == null || eventRate == null -> "$name: nobody checked these recordings, so the cameras cannot be compared by mistakes."
+        normalRate == eventRate -> "$name: both cameras made ${normalRate.short()} mistakes per minute."
+        else -> "$name: the ${if (eventRate < normalRate) "event" else "normal"} camera made fewer mistakes, " +
+            "${minOf(eventRate, normalRate).short()} per minute against ${maxOf(eventRate, normalRate).short()}."
+    }
+}
+
+/** What changed from the earlier to the later model in one condition. */
+fun ModelChange.sentence(): String {
+    val name = after.condition.displayName
+    val byMistakes = before.mistakesPerMinute != null && after.mistakesPerMinute != null
+    val numbers = if (byMistakes) "${before.mistakesPerMinute!!.short()} mistakes per minute before, ${after.mistakesPerMinute!!.short()} after"
+    else "${before.confidentPercent}% confident before, ${after.confidentPercent}% after, not checked for mistakes in both"
+    val change = gain ?: return "$name: there is nothing to compare."
+    val word = if (byMistakes) (if (change > 0) "Better" else "Worse") else (if (change > 0) "More confident" else "Less confident")
+    return "$name: ${if (change == 0f) "No change" else word}. $numbers."
 }
 
 private fun String.escaped() = replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
@@ -58,7 +86,16 @@ fun ConditionReport.toHtml(createdAt: String): String = buildString {
             )
         )
     }
-    append("</table></div>\n<h2>What was not tested</h2>\n<ul>")
+    append("</table></div>\n")
+    fun section(title: String, lines: List<String>, note: String) {
+        if (lines.isEmpty()) return
+        append("<h2>${title.escaped()}</h2>\n<ul>")
+        lines.forEach { append("<li>${it.escaped()}</li>") }
+        append("</ul>\n<p>$note</p>\n")
+    }
+    section("Normal camera and event camera", rows.mapNotNull { it.twoEyes() }, "The table above counts the normal camera.")
+    comparison?.let { section("From ${it.before} to ${it.after}", it.changes.map(ModelChange::sentence), "The comparison is fair only when both models saw the same scenes.") }
+    append("<h2>What was not tested</h2>\n<ul>")
     notTested().ifEmpty { listOf("Every condition NRC knows was recorded and checked.") }.forEach { append("<li>${it.escaped()}</li>") }
     append("</ul>\n<h2>How it was measured</h2>\n<p>Missed objects and false alarms were marked by a person who watched the robot or its recording. ")
     append("Mistakes nobody noticed are not counted. Confident detections are those of at least ${(confidenceThreshold * 100).roundToInt()}% confidence. ")

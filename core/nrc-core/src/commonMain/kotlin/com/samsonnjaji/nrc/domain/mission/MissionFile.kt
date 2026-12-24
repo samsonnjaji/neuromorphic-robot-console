@@ -15,9 +15,9 @@ enum class MistakeKind(val displayName: String) {
     FALSE_ALARM("False alarm")
 }
 
-/** A moment at which a person saw the robot get something wrong. */
+/** A moment at which a person saw the robot get something wrong. [eventCamera] is true when the detector on the event camera did. */
 @Serializable
-data class FieldMark(val offsetMs: Long, val kind: MistakeKind)
+data class FieldMark(val offsetMs: Long, val kind: MistakeKind, val eventCamera: Boolean = false)
 
 @Serializable
 data class MissionHeader(

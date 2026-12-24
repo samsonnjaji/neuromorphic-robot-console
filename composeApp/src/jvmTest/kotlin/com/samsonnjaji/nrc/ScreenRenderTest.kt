@@ -14,8 +14,12 @@ import com.samsonnjaji.nrc.data.platform.NearbyRobot
 import com.samsonnjaji.nrc.data.platform.ThemeChoice
 import com.samsonnjaji.nrc.domain.mission.FieldMark
 import com.samsonnjaji.nrc.domain.mission.MistakeKind
+import com.samsonnjaji.nrc.domain.model.Detection
 import com.samsonnjaji.nrc.domain.model.RobotTelemetry
 import com.samsonnjaji.nrc.domain.robustness.EnvironmentScenario
+import com.samsonnjaji.nrc.domain.robustness.EventCameraRow
+import com.samsonnjaji.nrc.domain.robustness.ModelChange
+import com.samsonnjaji.nrc.domain.robustness.ModelComparison
 import com.samsonnjaji.nrc.presentation.ConsoleShell
 import com.samsonnjaji.nrc.presentation.NrcTheme
 import com.samsonnjaji.nrc.presentation.Screen
@@ -27,7 +31,11 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.jetbrains.skia.Bitmap
 import org.jetbrains.skia.EncodedImageFormat
+import org.jetbrains.skia.Paint
+import org.jetbrains.skia.Rect
+import org.jetbrains.skia.Surface
 import java.io.File
+import kotlin.io.encoding.Base64
 import kotlin.test.Test
 import kotlin.test.assertTrue
 
@@ -65,6 +73,19 @@ class ScreenRenderTest {
         scope.cancel()
         // A robot with few sensors and a new installation must draw as well as a fully equipped robot.
         val sparse = frozen.copy(liveFrames = listOf(RobotTelemetry(sequence = 1, timestampMs = 1, linearVelocityMps = 0.2f)))
+        // A picture with a clear left, right, top and bottom, so a wrong shape or crop shows.
+        val picture = Surface.makeRasterN32Premul(480, 270).run {
+            canvas.clear(0xFF35506B.toInt())
+            canvas.drawRect(Rect.makeXYWH(0f, 170f, 480f, 100f), Paint().apply { color = 0xFF6B5A45.toInt() })
+            canvas.drawRect(Rect.makeXYWH(300f, 110f, 60f, 100f), Paint().apply { color = 0xFFE0752C.toInt() })
+            Base64.encode(makeImageSnapshot().encodeToData(EncodedImageFormat.JPEG)!!.bytes)
+        }
+        val eyes = recording.copy(liveFrames = recording.liveFrames.mapIndexed { i, frame ->
+            frame.copy(cameraJpeg = picture.takeIf { i % 5 == 0 }, eventDetections = listOf(Detection("Cone", 0.93f)))
+        }, report = recording.report?.let { report ->
+            val rows = report.rows.map { it.copy(checkedMissionCount = 1, checkedDurationMs = 60_000, missed = 4, falseAlarms = 1, eventCamera = EventCameraRow(80, 1f, 1, 1, 2f)) }
+            report.copy(rows = rows, models = listOf("yolo 1", "yolo 2"), comparison = ModelComparison("yolo 1", "yolo 2", rows.map { ModelChange(it, it.copy(missed = 1)) }))
+        })
         val fresh = ConsoleState(AppSettings(), link = LinkStatus.NOT_SET_UP)
         val choosing = fresh.copy(
             link = LinkStatus.NO_ROBOT, settings = CONNECTED_SETTINGS.copy(robotId = ""),
@@ -72,7 +93,7 @@ class ScreenRenderTest {
         )
         val nearby = listOf(NearbyRobot("rover-01", "raspberrypi", "http://192.168.1.7:8791"), NearbyRobot("arm-02", "lab-pc", "http://192.168.1.9:8791"))
         val states = mapOf(
-            "" to frozen, "replay-" to replaying, "recording-" to recording, "sparse-" to sparse, "new-" to fresh, "choose-" to choosing,
+            "" to frozen, "replay-" to replaying, "recording-" to recording, "eyes-" to eyes, "sparse-" to sparse, "new-" to fresh, "choose-" to choosing,
             "nobody-" to fresh.copy(nearby = NearbyState(items = emptyList())),
             "pair-" to fresh.copy(nearby = NearbyState(items = nearby.take(1), error = "That is not the code of rover-01. Check it on the robot.")),
             "several-" to fresh.copy(nearby = NearbyState(items = nearby))

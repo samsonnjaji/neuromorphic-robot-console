@@ -64,6 +64,10 @@ data class RobotTelemetry(
     val emergencyStop: Boolean? = null,
     /** An empty list means a detector is running and sees nothing. */
     val detections: List<Detection>? = null,
+    /** What a second detector sees with the event camera, for comparing the two cameras. */
+    val eventDetections: List<Detection>? = null,
+    /** A small JPEG in base64, present only in the snapshot that carries a new picture. */
+    val cameraJpeg: String? = null,
     val snnLayers: List<SnnLayerActivity> = emptyList(),
     val lidar: List<LidarPoint> = emptyList(),
     val events: List<EventSample> = emptyList(),

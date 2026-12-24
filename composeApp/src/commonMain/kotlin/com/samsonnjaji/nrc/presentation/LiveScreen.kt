@@ -1,5 +1,6 @@
 package com.samsonnjaji.nrc.presentation
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,17 +11,21 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
@@ -32,7 +37,10 @@ import com.samsonnjaji.nrc.app.NrcConsole
 import com.samsonnjaji.nrc.app.fixed
 import com.samsonnjaji.nrc.domain.health.AlertSeverity
 import com.samsonnjaji.nrc.domain.health.evaluateAlerts
+import com.samsonnjaji.nrc.domain.model.Detection
 import com.samsonnjaji.nrc.domain.model.RobotTelemetry
+import org.jetbrains.compose.resources.decodeToImageBitmap
+import kotlin.io.encoding.Base64
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -74,8 +82,14 @@ fun LiveScreen(state: ConsoleState, console: NrcConsole, wide: Boolean, openSett
 
     Alerts(latest)
     if (wide) {
-        SideBySide({ CameraPanel(frames, latest, it) }, { RangePanel(frames, latest, it) })
-        SideBySide({ ReadingsPanel(frames, latest, 4, it) }, { DetectionsPanel(latest, it) })
+        if (frames.any { it.cameraJpeg != null }) {
+            SideBySide({ PicturePanel(frames, latest, it) }, { CameraPanel(frames, latest, it) }, firstWeight = 1f)
+            SideBySide({ DetectionsPanel(latest, it) }, { RangePanel(frames, latest, it) })
+            ReadingsPanel(frames, latest, 4)
+        } else {
+            SideBySide({ CameraPanel(frames, latest, it) }, { RangePanel(frames, latest, it) })
+            SideBySide({ ReadingsPanel(frames, latest, 4, it) }, { DetectionsPanel(latest, it) })
+        }
         NetworkPanel(frames)
     } else {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -88,6 +102,7 @@ fun LiveScreen(state: ConsoleState, console: NrcConsole, wide: Boolean, openSett
                         Metric("Battery", latest.batteryPercent?.toString(), "%")
                     )
                 )
+                if (frames.any { it.cameraJpeg != null }) PicturePanel(frames, latest)
                 CameraPanel(frames, latest)
                 if (roomy) {
                     Row(Modifier.height(IntrinsicSize.Max), Arrangement.spacedBy(PanelGap)) {
@@ -106,11 +121,11 @@ fun LiveScreen(state: ConsoleState, console: NrcConsole, wide: Boolean, openSett
     }
 }
 
-/** Two panels of equal height, the first one wider. */
+/** Two panels of equal height, the first one wider unless [firstWeight] says otherwise. */
 @Composable
-private fun SideBySide(first: @Composable (Modifier) -> Unit, second: @Composable (Modifier) -> Unit) {
+private fun SideBySide(first: @Composable (Modifier) -> Unit, second: @Composable (Modifier) -> Unit, firstWeight: Float = 1.5f) {
     Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(PanelGap)) {
-        first(Modifier.weight(1.5f).fillMaxHeight())
+        first(Modifier.weight(firstWeight).fillMaxHeight())
         second(Modifier.weight(1f).fillMaxHeight())
     }
 }
@@ -155,6 +170,23 @@ private fun Alerts(latest: RobotTelemetry) {
     }
 }
 
+/** The newest camera picture. One that stopped arriving is never shown as if it were current. */
+@Composable
+private fun PicturePanel(frames: List<RobotTelemetry>, latest: RobotTelemetry, modifier: Modifier = Modifier) {
+    val shown = frames.last { it.cameraJpeg != null }
+    val image = remember(shown.cameraJpeg) { runCatching { Base64.decode(shown.cameraJpeg!!).decodeToImageBitmap() }.getOrNull() }
+    Panel("Camera", modifier, instrument = true) {
+        if (latest.timestampMs - shown.timestampMs > PICTURE_STALE_MS) return@Panel Quiet("The camera picture stopped arriving.")
+        if (image == null) return@Panel Quiet("The robot sent a picture that cannot be shown.")
+        Image(
+            image, "What the robot's camera sees", contentScale = ContentScale.Fit,
+            modifier = Modifier.fillMaxWidth().aspectRatio(image.width.toFloat() / image.height).clip(ControlShape)
+        )
+    }
+}
+
+private const val PICTURE_STALE_MS = 3_000L
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CameraPanel(frames: List<RobotTelemetry>, latest: RobotTelemetry, modifier: Modifier = Modifier) {
@@ -174,8 +206,21 @@ private fun CameraPanel(frames: List<RobotTelemetry>, latest: RobotTelemetry, mo
 private fun DetectionsPanel(latest: RobotTelemetry, modifier: Modifier = Modifier) {
     val detections = latest.detections
     Panel("Detections", modifier, aside = detections?.size?.toString()) {
-        if (detections == null) return@Panel Quiet("This robot does not report detections.")
-        if (detections.isEmpty()) return@Panel Quiet("Nothing detected in view.")
+        val second = latest.eventDetections
+        if (detections == null && second == null) return@Panel Quiet("This robot does not report detections.")
+        if (second == null) return@Panel DetectionList(detections.orEmpty())
+        Text("Normal camera", style = MaterialTheme.typography.titleSmall)
+        if (detections == null) Quiet("No detector is reporting.") else DetectionList(detections)
+        HorizontalDivider(color = colors.line)
+        Text("Event camera", style = MaterialTheme.typography.titleSmall)
+        DetectionList(second)
+    }
+}
+
+@Composable
+private fun DetectionList(detections: List<Detection>) {
+    if (detections.isEmpty()) return Quiet("Nothing detected in view.")
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         detections.forEach { detection ->
             Column(Modifier.semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
