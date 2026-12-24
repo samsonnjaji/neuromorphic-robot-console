@@ -10,12 +10,14 @@ import com.samsonnjaji.nrc.data.telemetry.ApiTelemetrySource
 import com.samsonnjaji.nrc.data.telemetry.NrcTelemetrySource
 import com.samsonnjaji.nrc.data.telemetry.StreamStats
 import com.samsonnjaji.nrc.data.transport.TelemetryConnectionState
+import com.samsonnjaji.nrc.domain.mission.FieldMark
 import com.samsonnjaji.nrc.domain.mission.LoadedMission
 import com.samsonnjaji.nrc.domain.mission.MissionFile
 import com.samsonnjaji.nrc.domain.mission.MissionFormatException
 import com.samsonnjaji.nrc.domain.mission.MissionHeader
 import com.samsonnjaji.nrc.domain.mission.MissionRecorder
 import com.samsonnjaji.nrc.domain.mission.MissionRecording
+import com.samsonnjaji.nrc.domain.mission.MistakeKind
 import com.samsonnjaji.nrc.domain.mission.summarize
 import com.samsonnjaji.nrc.domain.mission.toCsv
 import com.samsonnjaji.nrc.domain.model.RobotTelemetry
@@ -23,6 +25,7 @@ import com.samsonnjaji.nrc.domain.robustness.ConditionReport
 import com.samsonnjaji.nrc.domain.robustness.EnvironmentScenario
 import com.samsonnjaji.nrc.domain.robustness.ExperimentSourceType
 import com.samsonnjaji.nrc.domain.robustness.measureCondition
+import com.samsonnjaji.nrc.domain.robustness.toHtml
 import com.samsonnjaji.nrc.domain.robustness.toMarkdown
 import kotlin.random.Random
 import kotlin.time.Clock
@@ -38,6 +41,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 
@@ -140,7 +145,7 @@ class NrcConsole(
         _state.update { current ->
             current.copy(
                 liveFrames = (current.liveFrames + snapshot).takeLast(ConsoleState.HISTORY_FRAMES),
-                recording = current.recording?.let { RecordingProgress(recorder.frameCount, recorder.durationMs) }
+                recording = current.recording?.copy(frameCount = recorder.frameCount, durationMs = recorder.durationMs)
             )
         }
         // The recorder stops itself at its frame limit; save what it captured.
@@ -227,6 +232,7 @@ class NrcConsole(
     fun stopRecording() {
         if (_state.value.recording == null) return
         val captured = recorder.stop()
+        val marks = _state.value.recording?.marks.orEmpty()
         _state.update { it.copy(recording = null) }
         if (captured == null) return notify("Nothing was recorded because no telemetry arrived.")
 
@@ -240,7 +246,9 @@ class NrcConsole(
             sourceType = ExperimentSourceType.PLATFORM_STREAM,
             source = "Live stream from ${settings.serverUrl}",
             frameCount = captured.frameCount,
-            durationMs = captured.durationMs
+            durationMs = captured.durationMs,
+            // No taps can also mean that nobody was looking, so that is not saved as "no mistakes".
+            marks = marks.ifEmpty { null }
         )
         attempt("The mission could not be saved") {
             saveMission(header, captured)
@@ -290,11 +298,44 @@ class NrcConsole(
     }
 
     /** Labels a mission with the conditions it was recorded in; null removes the label. */
-    fun labelMission(id: String, condition: EnvironmentScenario?) = attempt("The condition could not be saved") {
-        val mission = loadMission(id)
-        saveMission(mission.header.copy(condition = condition), mission.recording)
-        // The report no longer matches the labels it was measured from.
+    fun labelMission(id: String, condition: EnvironmentScenario?) = changeHeader(id) { it.copy(condition = condition) }
+
+    /** Names the perception model that ran on the robot; an empty name removes it. */
+    fun nameModel(id: String, model: String) = changeHeader(id) { it.copy(model = model.trim().ifEmpty { null }) }
+
+    /** An empty list says that a person checked the mission and saw no mistake; null says that nobody checked it. */
+    fun setMarks(id: String, marks: List<FieldMark>?) = changeHeader(id) { it.copy(marks = marks) }
+
+    private val headerChange = Mutex()
+
+    /** One change at a time: two quick taps must not overwrite each other. */
+    private fun changeHeader(id: String, change: (MissionHeader) -> MissionHeader) = attempt("The change could not be saved") {
+        headerChange.withLock {
+            val mission = loadMission(id)
+            val header = change(mission.header)
+            saveMission(header, mission.recording)
+            updatePlayer { if (it.mission.header.id == id) it.copy(mission = it.mission.copy(header = header)) else it }
+        }
+        // The report no longer matches what it was measured from.
         clearReport()
+    }
+
+    // endregion
+    // region Field test
+
+    /** Marks a mistake at this moment, in the mission being replayed or else in the one being recorded. */
+    fun markMistake(kind: MistakeKind) = changeMarks { marks, now -> (marks + FieldMark(now, kind)).sortedBy { it.offsetMs } }
+
+    /** Removes the last mark up to this moment. */
+    fun undoMark() = changeMarks { marks, now -> marks.filterIndexed { index, _ -> index != marks.indexOfLast { it.offsetMs <= now } } }
+
+    private fun changeMarks(change: (List<FieldMark>, Long) -> List<FieldMark>) {
+        val player = _state.value.player
+        if (player != null) {
+            changeHeader(player.mission.header.id) { it.copy(marks = change(it.marks.orEmpty(), player.positionMs)) }
+        } else {
+            _state.update { it.copy(recording = it.recording?.let { progress -> progress.copy(marks = change(progress.marks, progress.durationMs)) }) }
+        }
     }
 
     fun deleteMission(id: String) = attempt("The mission could not be deleted") {
@@ -366,13 +407,14 @@ class NrcConsole(
             try {
                 val now = Clock.System.now().toEpochMilliseconds()
                 val rows = EnvironmentScenario.entries.mapNotNull { condition ->
-                    val recordings = missions.filter { it.condition == condition }.map { loadMission(it.id).recording }
+                    val recordings = missions.filter { it.condition == condition }.map { loadMission(it.id) }
                     if (recordings.isEmpty()) null
                     else withContext(Dispatchers.Default) { measureCondition(condition, recordings, confidenceThreshold) }
                 }
                 val report = ConditionReport(
                     id = "NRC-${newId(now)}", createdAtUnixMs = now, robotId = state.settings.robotId,
-                    confidenceThreshold = confidenceThreshold, missionNames = missions.map { it.name }, rows = rows
+                    confidenceThreshold = confidenceThreshold, missionNames = missions.map { it.name }, rows = rows,
+                    models = missions.mapNotNull { it.model }.distinct()
                 )
                 _state.update { it.copy(report = report) }
             } finally {
@@ -382,6 +424,10 @@ class NrcConsole(
     }
 
     fun clearReport() = _state.update { it.copy(report = null) }
+
+    fun exportProof(report: ConditionReport) = attempt("The report could not be exported") {
+        if (platform.saveFile("${report.id}.html", "text/html", report.toHtml(formatTimestamp(report.createdAtUnixMs)))) notify("Proof report saved. Open it in any browser.")
+    }
 
     fun exportReport(report: ConditionReport, asJson: Boolean) = attempt("The report could not be exported") {
         val saved = if (asJson) {

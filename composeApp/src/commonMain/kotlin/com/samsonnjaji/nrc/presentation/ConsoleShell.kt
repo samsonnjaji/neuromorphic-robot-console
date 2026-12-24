@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -63,6 +64,8 @@ import com.samsonnjaji.nrc.app.LinkStatus
 import com.samsonnjaji.nrc.app.NrcConsole
 import com.samsonnjaji.nrc.app.Player
 import com.samsonnjaji.nrc.app.formatDuration
+import com.samsonnjaji.nrc.domain.mission.FieldMark
+import com.samsonnjaji.nrc.domain.mission.MistakeKind
 
 enum class Screen(val label: String, val icon: ImageVector) {
     LIVE("Live", LiveIcon),
@@ -90,6 +93,9 @@ fun ConsoleShell(state: ConsoleState, console: NrcConsole, startScreen: Screen =
                 Column(Modifier.weight(1f).fillMaxHeight()) {
                     StatusBar(state, console, screen, wide) { screen = Screen.SETTINGS }
                     state.player?.let { ReplayBar(it, console, wide) }
+                    if (state.player == null) state.recording?.let {
+                        BarSurface(wide) { FieldTest(it.marks, it.marks.isNotEmpty(), console, "Watch the robot. Tap when it gets something wrong.") }
+                    }
                     // Each screen keeps its own scroll position from the top.
                     key(screen) {
                         Box(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), Alignment.TopCenter) {
@@ -233,10 +239,7 @@ private fun LinkLine(state: ConsoleState) {
 
 @Composable
 private fun ReplayBar(player: Player, console: NrcConsole, wide: Boolean) {
-    Column(
-        Modifier.padding(start = if (wide) 32.dp else 16.dp, end = if (wide) 32.dp else 16.dp, bottom = 12.dp).fillMaxWidth()
-            .clip(PanelShape).background(colors.raised).padding(start = 20.dp, end = 12.dp, top = 6.dp, bottom = 12.dp)
-    ) {
+    BarSurface(wide) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 "Replaying ${player.mission.header.name}", Modifier.weight(1f),
@@ -260,7 +263,39 @@ private fun ReplayBar(player: Player, console: NrcConsole, wide: Boolean) {
                 Modifier.semantics { contentDescription = "Replay speed ${player.speed} times. Change to $next times" }
             ) { Text(player.speed.toString().removeSuffix(".0") + "×") }
         }
+        val marks = player.mission.header.marks.orEmpty()
+        FieldTest(marks, marks.any { it.offsetMs <= player.positionMs }, console, "Tap when the robot got something wrong.")
     }
 }
+
+@Composable
+private fun BarSurface(wide: Boolean, content: @Composable ColumnScope.() -> Unit) = Column(
+    Modifier.padding(start = if (wide) 32.dp else 16.dp, end = if (wide) 32.dp else 16.dp, bottom = 12.dp).fillMaxWidth()
+        .clip(PanelShape).background(colors.raised).padding(start = 20.dp, end = 12.dp, top = 6.dp, bottom = 12.dp),
+    content = content
+)
+
+/** Two large targets, usable without looking away from the robot for long. */
+@Composable
+private fun FieldTest(marks: List<FieldMark>, canUndo: Boolean, console: NrcConsole, hint: String) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+        val missed = marks.count { it.kind == MistakeKind.MISSED }
+        Text(
+            if (marks.isEmpty()) hint else "$missed missed, ${mistakeCount(marks.size - missed, "false alarm")}",
+            Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.bodyMedium.merge(Figures)
+        )
+        if (canUndo) TextButton(console::undoMark) { Text("Undo") }
+    }
+    Row(Modifier.fillMaxWidth().padding(end = 8.dp), Arrangement.spacedBy(10.dp)) {
+        MistakeKind.entries.forEach { kind ->
+            Button(
+                { console.markMistake(kind) }, Modifier.weight(1f).height(56.dp), shape = ControlShape,
+                colors = ButtonDefaults.buttonColors(containerColor = colors.panelTop, contentColor = colors.ink)
+            ) { Text(kind.displayName, maxLines = 1, softWrap = false) }
+        }
+    }
+}
+
+internal fun mistakeCount(count: Int, one: String): String = if (count == 1) "1 $one" else "$count ${one}s"
 
 private val REPLAY_SPEEDS = listOf(1f, 2f, 4f, 0.5f)

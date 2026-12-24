@@ -6,6 +6,7 @@ import com.samsonnjaji.nrc.api.model.RobotStatusRecord
 import com.samsonnjaji.nrc.data.platform.AppSettings
 import com.samsonnjaji.nrc.data.platform.NearbyRobot
 import com.samsonnjaji.nrc.data.telemetry.StreamStats
+import com.samsonnjaji.nrc.domain.mission.FieldMark
 import com.samsonnjaji.nrc.domain.mission.LoadedMission
 import com.samsonnjaji.nrc.domain.mission.MissionHeader
 import com.samsonnjaji.nrc.domain.mission.MissionSummary
@@ -15,7 +16,7 @@ import com.samsonnjaji.nrc.domain.robustness.ConditionReport
 
 enum class LinkStatus { NOT_SET_UP, NO_ROBOT, CONNECTING, WAITING, LIVE, STALE, OFFLINE }
 
-data class RecordingProgress(val frameCount: Int = 0, val durationMs: Long = 0)
+data class RecordingProgress(val frameCount: Int = 0, val durationMs: Long = 0, val marks: List<FieldMark> = emptyList())
 
 data class Player(
     val mission: LoadedMission,

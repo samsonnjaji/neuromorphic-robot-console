@@ -111,6 +111,14 @@ jobs:
           NRC_TEST_NEARBY_COMMAND: python -m nrc_edge_gateway nearby
         run: ./gradlew :nrc-core:jvmTest :composeApp:jvmTest :composeApp:compileKotlinJvm :platform-api:test
 
+      - name: Keep the drawn screens for review
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screens
+          path: composeApp/build/screenshots
+          retention-days: 7
+
       - name: Build web client and server distribution
         run: ./gradlew :platform-api:installDist
 

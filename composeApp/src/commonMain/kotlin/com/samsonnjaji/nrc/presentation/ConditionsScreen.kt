@@ -31,6 +31,8 @@ import com.samsonnjaji.nrc.app.fixed
 import com.samsonnjaji.nrc.domain.robustness.ConditionReport
 import com.samsonnjaji.nrc.domain.robustness.ConditionRow
 import com.samsonnjaji.nrc.domain.robustness.EnvironmentScenario
+import com.samsonnjaji.nrc.domain.robustness.finding
+import com.samsonnjaji.nrc.domain.robustness.notTested
 import kotlin.math.roundToInt
 
 @Composable
@@ -84,7 +86,10 @@ private fun SetupPanel(
         }
         NrcSlider(threshold, { setThreshold((it * 20).roundToInt() / 20f) }, "Confidence threshold", Modifier.widthIn(max = 420.dp))
         Quiet("Counts the detections that reach this confidence in each condition.")
-        PrimaryButton(if (state.comparing) "Comparing" else "Compare conditions", { console.compareConditions(threshold) }, enabled = !state.comparing && conditions > 1)
+        PrimaryButton(
+            if (state.comparing) "Measuring" else if (conditions > 1) "Compare conditions" else "Measure this condition",
+            { console.compareConditions(threshold) }, enabled = !state.comparing
+        )
     }
 }
 
@@ -94,8 +99,9 @@ private fun ResultPanel(state: ConsoleState, console: NrcConsole, report: Condit
     Panel(null, modifier) {
         ReportResult(report)
         FlowRow(Modifier.padding(top = 4.dp), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) {
-            if (state.link != LinkStatus.NOT_SET_UP) PrimaryButton("Publish to server", { console.publishReport(report) })
-            SecondaryButton("Export report", { console.exportReport(report, asJson = false) })
+            PrimaryButton("Save proof report", { console.exportProof(report) })
+            if (state.link != LinkStatus.NOT_SET_UP) SecondaryButton("Publish to server", { console.publishReport(report) })
+            SecondaryButton("Export text", { console.exportReport(report, asJson = false) })
             SecondaryButton("Export JSON", { console.exportReport(report, asJson = true) })
             SecondaryButton("Clear result", console::clearReport)
         }
@@ -104,16 +110,20 @@ private fun ResultPanel(state: ConsoleState, console: NrcConsole, report: Condit
 
 @Composable
 fun ReportResult(report: ConditionReport) {
-    val hardest = report.hardest
     Text(
-        if (report.rows.count { it.confidentPercent != null } < 2) "There are not enough detections to compare confidence."
-        else if (hardest == null) "No single condition is hardest in these recordings."
-        else "${hardest.condition.displayName} is hardest: ${hardest.confidentPercent}% of detections reach ${report.confidenceThreshold.percent()} confidence.",
+        report.finding(),
         Modifier.widthIn(max = 560.dp).semantics { heading() }, style = MaterialTheme.typography.headlineSmall
     )
     Quiet("Robot ${report.robotId}, ${missionCount(report.missionNames.size)}.")
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         if (maxWidth >= 620.dp) ReportTable(report.rows) else ReportList(report.rows)
+    }
+    val gaps = report.notTested()
+    if (gaps.isNotEmpty()) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("What was not tested", style = MaterialTheme.typography.titleSmall)
+            gaps.forEach { Quiet(it, Modifier.widthIn(max = 600.dp)) }
+        }
     }
     Quiet(report.limitation, Modifier.widthIn(max = 600.dp))
 }
@@ -123,8 +133,9 @@ private fun ReportTable(rows: List<ConditionRow>) {
     Column(Modifier.padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Quiet("Condition", Modifier.weight(1.3f))
+            listOf("Missed", "False alarms", "Mistakes/min").forEach { Cell(it, quiet = true) }
             Quiet("Confident", Modifier.weight(1.7f))
-            listOf("Mean", "Per frame", "LiDAR", "Events/s", "Inference").forEach { Cell(it, quiet = true) }
+            listOf("Per frame", "Inference").forEach { Cell(it, quiet = true) }
         }
         rows.forEach { row ->
             HorizontalDivider(color = colors.line)
@@ -133,14 +144,14 @@ private fun ReportTable(rows: List<ConditionRow>) {
                 horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(row.condition.displayName, Modifier.weight(1.3f), style = MaterialTheme.typography.titleSmall)
+                Cell(row.missed?.toString() ?: NOT_CHECKED)
+                Cell(row.falseAlarms?.toString() ?: NOT_CHECKED)
+                Cell(row.mistakesPerMinute?.fixed(1) ?: NOT_CHECKED)
                 Row(Modifier.weight(1.7f), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                     ShareBar((row.confidentPercent ?: 0) / 100f, Modifier.weight(1f))
                     Text(row.confident(), Modifier.widthIn(min = 44.dp), style = MaterialTheme.typography.bodyMedium.merge(Figures), textAlign = TextAlign.End)
                 }
-                Cell(row.meanConfidence?.percent() ?: NO_DATA)
                 Cell(row.detectionsPerFrame?.fixed(1) ?: NO_DATA)
-                Cell(row.meanLidarReturns?.toString() ?: NO_DATA)
-                Cell(row.meanEventRateHz?.toString() ?: NO_DATA)
                 Cell(row.meanLatencyMs?.let { "${it.fixed(1)} ms" } ?: NO_DATA)
             }
         }
@@ -163,6 +174,10 @@ private fun ReportList(rows: List<ConditionRow>) {
                     Text(row.confidentPercent?.let { "$it% confident" } ?: NO_DATA, style = MaterialTheme.typography.bodyMedium.merge(Figures))
                 }
                 ShareBar((row.confidentPercent ?: 0) / 100f, Modifier.fillMaxWidth())
+                Text(
+                    row.mistakesPerMinute?.let { "${row.missed} missed, ${mistakeCount(row.falseAlarms ?: 0, "false alarm")}, ${it.fixed(1)} mistakes per minute" } ?: "Nobody checked it for mistakes",
+                    style = MaterialTheme.typography.bodyMedium.merge(Figures)
+                )
                 Quiet(
                     listOfNotNull(
                         row.meanConfidence?.let { "Mean confidence ${it.percent()}" },
@@ -179,5 +194,6 @@ private fun ReportList(rows: List<ConditionRow>) {
 
 private fun missionCount(count: Int): String = if (count == 1) "1 mission" else "$count missions"
 private const val NO_DATA = "no data"
+private const val NOT_CHECKED = "–"
 private fun ConditionRow.confident(): String = confidentPercent?.let { "$it%" } ?: NO_DATA
 private fun Float.percent(): String = "${(this * 100).roundToInt()}%"

@@ -10,6 +10,16 @@ const val MISSION_FILE_FORMAT = "nrc-mission"
 const val MISSION_FILE_VERSION = 1
 
 @Serializable
+enum class MistakeKind(val displayName: String) {
+    MISSED("Missed it"),
+    FALSE_ALARM("False alarm")
+}
+
+/** A moment at which a person saw the robot get something wrong. */
+@Serializable
+data class FieldMark(val offsetMs: Long, val kind: MistakeKind)
+
+@Serializable
 data class MissionHeader(
     val format: String = MISSION_FILE_FORMAT,
     val version: Int = MISSION_FILE_VERSION,
@@ -23,7 +33,11 @@ data class MissionHeader(
     val frameCount: Int,
     val durationMs: Long,
     /** The conditions it was recorded in, or null until the operator says. */
-    val condition: EnvironmentScenario? = null
+    val condition: EnvironmentScenario? = null,
+    /** Null until a person has checked the mission. Empty means checked, and no mistake was seen. */
+    val marks: List<FieldMark>? = null,
+    /** The perception model that ran on the robot, as the operator names it. */
+    val model: String? = null
 )
 
 data class LoadedMission(

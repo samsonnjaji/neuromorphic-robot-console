@@ -7,10 +7,13 @@ import com.samsonnjaji.nrc.app.ConsoleState
 import com.samsonnjaji.nrc.app.LinkStatus
 import com.samsonnjaji.nrc.app.NearbyState
 import com.samsonnjaji.nrc.app.NrcConsole
+import com.samsonnjaji.nrc.app.RecordingProgress
 import com.samsonnjaji.nrc.app.RobotsState
 import com.samsonnjaji.nrc.data.platform.AppSettings
 import com.samsonnjaji.nrc.data.platform.NearbyRobot
 import com.samsonnjaji.nrc.data.platform.ThemeChoice
+import com.samsonnjaji.nrc.domain.mission.FieldMark
+import com.samsonnjaji.nrc.domain.mission.MistakeKind
 import com.samsonnjaji.nrc.domain.model.RobotTelemetry
 import com.samsonnjaji.nrc.domain.robustness.EnvironmentScenario
 import com.samsonnjaji.nrc.presentation.ConsoleShell
@@ -43,6 +46,7 @@ class ScreenRenderTest {
             for ((count, condition) in listOf(EnvironmentScenario.CLEAR, EnvironmentScenario.FOG).withIndex()) {
                 console.startRecording()
                 console.state.first { (it.recording?.frameCount ?: 0) >= 5 }
+                if (condition == EnvironmentScenario.FOG) { console.markMistake(MistakeKind.MISSED); console.markMistake(MistakeKind.FALSE_ALARM) }
                 console.stopRecording()
                 val mission = console.state.first { it.missions.size == count + 1 }.missions.first { it.condition == null }
                 console.labelMission(mission.id, condition)
@@ -50,9 +54,14 @@ class ScreenRenderTest {
             }
             console.compareConditions(0.8f)
             console.state.first { it.report != null }
+            console.openMission(console.state.value.missions.first().id)
+            console.state.first { it.player != null }
+            console.togglePlay()
             console.clearNotice()
         }
-        val frozen = console.state.value.copy(notice = null)
+        val replaying = console.state.value.copy(notice = null)
+        val frozen = replaying.copy(player = null)
+        val recording = frozen.copy(recording = RecordingProgress(180, 18_000, listOf(FieldMark(4_000, MistakeKind.MISSED), FieldMark(9_000, MistakeKind.MISSED), FieldMark(12_000, MistakeKind.FALSE_ALARM))))
         scope.cancel()
         // A robot with few sensors and a new installation must draw as well as a fully equipped robot.
         val sparse = frozen.copy(liveFrames = listOf(RobotTelemetry(sequence = 1, timestampMs = 1, linearVelocityMps = 0.2f)))
@@ -63,7 +72,7 @@ class ScreenRenderTest {
         )
         val nearby = listOf(NearbyRobot("rover-01", "raspberrypi", "http://192.168.1.7:8791"), NearbyRobot("arm-02", "lab-pc", "http://192.168.1.9:8791"))
         val states = mapOf(
-            "" to frozen, "sparse-" to sparse, "new-" to fresh, "choose-" to choosing,
+            "" to frozen, "replay-" to replaying, "recording-" to recording, "sparse-" to sparse, "new-" to fresh, "choose-" to choosing,
             "nobody-" to fresh.copy(nearby = NearbyState(items = emptyList())),
             "pair-" to fresh.copy(nearby = NearbyState(items = nearby.take(1), error = "That is not the code of rover-01. Check it on the robot.")),
             "several-" to fresh.copy(nearby = NearbyState(items = nearby))

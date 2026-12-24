@@ -5,6 +5,7 @@ import com.samsonnjaji.nrc.app.LinkStatus
 import com.samsonnjaji.nrc.app.NrcConsole
 import com.samsonnjaji.nrc.data.platform.AppSettings
 import com.samsonnjaji.nrc.data.platform.FileDocumentStore
+import com.samsonnjaji.nrc.domain.mission.MistakeKind
 import com.samsonnjaji.nrc.domain.robustness.EnvironmentScenario
 import com.samsonnjaji.nrc.domain.robustness.ExperimentSourceType
 import kotlinx.coroutines.CoroutineScope
@@ -122,6 +123,54 @@ class NrcConsoleTest {
             console.labelMission(unlabelled.id, null)
             console.await { it.comparableMissions.size == 1 && it.report == null }
         }
+    }
+
+    @Test
+    fun mistakesAreMarkedLiveAndInReplayAndReachTheReport() {
+        val platform = FakePlatform()
+        console(platform) { console ->
+            console.await { it.liveFrames.isNotEmpty() }
+            console.startRecording()
+            console.await { (it.recording?.frameCount ?: 0) >= 2 }
+            console.markMistake(MistakeKind.MISSED)
+            console.markMistake(MistakeKind.FALSE_ALARM)
+            console.undoMark()
+            console.await { (it.recording?.frameCount ?: 0) >= 6 }
+            console.stopRecording()
+            val mission = console.await { it.missions.isNotEmpty() }.missions.single()
+            assertEquals(listOf(MistakeKind.MISSED), mission.marks?.map { it.kind })
+
+            console.openMission(mission.id)
+            console.await { it.player != null }
+            console.togglePlay()
+            console.seek(Long.MAX_VALUE)
+            // Two quick taps: each one rewrites the file, and neither may be lost.
+            console.markMistake(MistakeKind.FALSE_ALARM)
+            console.markMistake(MistakeKind.MISSED)
+            val marks = console.await { it.player?.mission?.header?.marks?.size == 3 }.player!!.mission.header.marks!!
+            assertEquals(marks.sortedBy { it.offsetMs }, marks)
+            console.seek(0)
+            console.undoMark()
+            console.nameModel(mission.id, " yolo 2 ")
+            console.labelMission(mission.id, EnvironmentScenario.FOG)
+            val saved = console.await { it.missions.single().condition != null }.missions.single()
+            assertEquals("yolo 2" to 3, saved.model to saved.marks?.size)
+
+            console.compareConditions(0.7f)
+            val report = assertNotNull(console.await { it.report != null }.report)
+            assertEquals(2 to 1, report.rows.single().let { it.missed to it.falseAlarms })
+            console.exportProof(report)
+            console.await { it.notice?.contains("Proof report") == true }
+            assertContains(platform.exported.values.single(), "yolo 2")
+        }
+    }
+
+    @Test
+    fun aMissionWithoutTapsIsNotSavedAsFaultless() = console { console ->
+        val mission = console.record(3).missions.single()
+        assertNull(mission.marks)
+        console.setMarks(mission.id, emptyList())
+        console.await { it.missions.single().marks?.isEmpty() == true }
     }
 
     @Test

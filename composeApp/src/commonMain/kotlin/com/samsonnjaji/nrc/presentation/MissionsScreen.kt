@@ -24,6 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.samsonnjaji.nrc.app.ConsoleState
 import com.samsonnjaji.nrc.app.NrcConsole
@@ -36,6 +37,7 @@ import com.samsonnjaji.nrc.domain.robustness.EnvironmentScenario
 @Composable
 fun MissionsScreen(state: ConsoleState, console: NrcConsole, wide: Boolean, showReplay: () -> Unit) {
     var deleting by remember { mutableStateOf<MissionHeader?>(null) }
+    var naming by remember { mutableStateOf<MissionHeader?>(null) }
 
     PageTitle("Missions", "Recordings stay on this device. Label each one with its conditions to compare them.", wide) {
         SecondaryButton("Import a file", console::importMission)
@@ -49,9 +51,21 @@ fun MissionsScreen(state: ConsoleState, console: NrcConsole, wide: Boolean, show
         Panel(null) {
             state.missions.forEachIndexed { index, mission ->
                 if (index > 0) HorizontalDivider(color = colors.line)
-                MissionRow(mission, console, wide, { console.openMission(mission.id); showReplay() }) { deleting = mission }
+                MissionRow(mission, console, wide, { console.openMission(mission.id); showReplay() }, { naming = mission }) { deleting = mission }
             }
         }
+    }
+
+    naming?.let { mission ->
+        // Offers the last name used, because a day of recordings usually shares one model.
+        var name by remember(mission) { mutableStateOf(mission.model ?: state.missions.firstNotNullOfOrNull { it.model }.orEmpty()) }
+        AlertDialog(
+            onDismissRequest = { naming = null },
+            title = { Text("Which model did the robot use?") },
+            text = { Field("Model and version", name, KeyboardType.Text, example = "yolo-v8n 1.2") { name = it.take(80) } },
+            confirmButton = { PrimaryButton("Save", { console.nameModel(mission.id, name); naming = null }) },
+            dismissButton = { TextButton({ naming = null }) { Text("Cancel") } }
+        )
     }
 
     deleting?.let { mission ->
@@ -66,11 +80,12 @@ fun MissionsScreen(state: ConsoleState, console: NrcConsole, wide: Boolean, show
 }
 
 @Composable
-private fun MissionRow(mission: MissionHeader, console: NrcConsole, wide: Boolean, replay: () -> Unit, delete: () -> Unit) {
+private fun MissionRow(mission: MissionHeader, console: NrcConsole, wide: Boolean, replay: () -> Unit, nameModel: () -> Unit, delete: () -> Unit) {
     val words: @Composable (Modifier) -> Unit = { modifier ->
         Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(mission.name, style = MaterialTheme.typography.titleMedium)
             Quiet("${formatDuration(mission.durationMs)} long, ${mission.frameCount} frames from ${mission.robotId}. ${mission.source}.")
+            Quiet(listOfNotNull(mission.checkedText(), mission.model?.let { "Model $it" }).joinToString(". ") + ".")
         }
     }
     val actions: @Composable () -> Unit = {
@@ -78,6 +93,9 @@ private fun MissionRow(mission: MissionHeader, console: NrcConsole, wide: Boolea
             ConditionMenu(mission, console)
             SecondaryButton("Replay", replay)
             Menu({ open -> IconButton(open) { Icon(MoreIcon, "More actions for ${mission.name}", tint = colors.ink) } }) { close ->
+                DropdownMenuItem({ Text("Name the model") }, { close(); nameModel() })
+                if (mission.marks == null) DropdownMenuItem({ Text("Checked, no mistakes") }, { close(); console.setMarks(mission.id, emptyList()) })
+                else DropdownMenuItem({ Text("Remove the check") }, { close(); console.setMarks(mission.id, null) })
                 DropdownMenuItem({ Text("Export mission") }, { close(); console.exportMission(mission, asCsv = false) })
                 DropdownMenuItem({ Text("Export CSV") }, { close(); console.exportMission(mission, asCsv = true) })
                 DropdownMenuItem({ Text("Delete", color = colors.fault) }, { close(); delete() })
@@ -89,6 +107,10 @@ private fun MissionRow(mission: MissionHeader, console: NrcConsole, wide: Boolea
     } else {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { words(Modifier); actions() }
     }
+}
+
+private fun MissionHeader.checkedText(): String = marks.let {
+    if (it == null) "Not checked for mistakes" else if (it.isEmpty()) "Checked, no mistakes" else "${mistakeCount(it.size, "mistake")} marked"
 }
 
 /** The weather or light a mission was recorded in; the comparison groups missions by it. */
