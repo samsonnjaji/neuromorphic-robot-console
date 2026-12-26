@@ -120,7 +120,7 @@ private fun ResultPanel(state: ConsoleState, console: NrcConsole, report: Condit
 fun ReportResult(report: ConditionReport) {
     Text(
         report.finding(),
-        Modifier.widthIn(max = 560.dp).semantics { heading() }, style = MaterialTheme.typography.headlineSmall
+        Modifier.widthIn(max = 720.dp).semantics { heading() }, style = MaterialTheme.typography.headlineSmall
     )
     Quiet("Robot ${report.robotId}, ${missionCount(report.missionNames.size)}.")
     BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -147,7 +147,7 @@ private fun ReportTable(rows: List<ConditionRow>) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Quiet("Condition", Modifier.weight(1.3f))
             listOf("Missed", "False alarms", "Per minute").forEach { Cell(it, quiet = true) }
-            Quiet("Confident", Modifier.weight(1.7f))
+            Quiet("Confident", Modifier.weight(1.7f).padding(start = 12.dp))
             listOf("Per frame", "Inference").forEach { Cell(it, quiet = true) }
         }
         rows.forEach { row ->
@@ -160,7 +160,7 @@ private fun ReportTable(rows: List<ConditionRow>) {
                 Cell(row.missed?.toString() ?: NOT_CHECKED)
                 Cell(row.falseAlarms?.toString() ?: NOT_CHECKED)
                 Cell(row.mistakesPerMinute?.fixed(1) ?: NOT_CHECKED)
-                Row(Modifier.weight(1.7f), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.weight(1.7f).padding(start = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                     ShareBar((row.confidentPercent ?: 0) / 100f, Modifier.weight(1f))
                     Text(row.confident(), Modifier.widthIn(min = 44.dp), style = MaterialTheme.typography.bodyMedium.merge(Figures), textAlign = TextAlign.End)
                 }

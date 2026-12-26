@@ -7,6 +7,7 @@ import com.samsonnjaji.nrc.app.formatTimestamp
 import com.samsonnjaji.nrc.app.linkStatus
 import com.samsonnjaji.nrc.data.platform.AppSettings
 import com.samsonnjaji.nrc.data.platform.problem
+import com.samsonnjaji.nrc.data.telemetry.missedBetween
 import com.samsonnjaji.nrc.data.telemetry.reconnectDelayMs
 import com.samsonnjaji.nrc.data.transport.TelemetryConnectionState
 import kotlin.test.Test
@@ -45,6 +46,14 @@ class ConsoleRulesTest {
         assertEquals(4_000, reconnectDelayMs(3, 1f))
         assertEquals(15_000, reconnectDelayMs(99, 1f))
         assertEquals(7_500, reconnectDelayMs(99, 0f))
+    }
+
+    @Test
+    fun aRestartIsNotCountedAsMissedMessages() {
+        assertEquals(0, missedBetween(-1, 1_798_000_000_000_000))
+        assertEquals(0, missedBetween(5, 6))
+        assertEquals(3, missedBetween(5, 9))
+        assertEquals(0, missedBetween(1_798_000_000_000_000, 1_798_000_000_100_000))
     }
 
     @Test

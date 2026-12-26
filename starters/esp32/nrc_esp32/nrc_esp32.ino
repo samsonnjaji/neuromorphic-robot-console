@@ -51,6 +51,9 @@ void setup() {
 void loop() {
   static HTTPClient http;
   int64_t now = unixMs();
+  // The number must keep rising, also after a restart, so it starts from the clock.
+  static int64_t sequence = now;
+  sequence++;
   float distance = distanceAhead();
 
   // No answer from the sensor means no reading. It is left out, never sent as a made-up number.
@@ -60,7 +63,7 @@ void loop() {
   snprintf(body, sizeof(body),
            "{\"schemaVersion\":1,\"messageType\":\"telemetry.snapshot\",\"robotId\":\"%s\",\"sequence\":%lld,"
            "\"timestampUnixMs\":%lld,\"payload\":{\"sequence\":%lld,\"timestampMs\":%lld%s}}",
-           ROBOT_ID, now, now, now, now, lidar);
+           ROBOT_ID, sequence, now, sequence, now, lidar);
 
   http.setReuse(true);
   http.begin(String("http://") + COMPUTER + ":8791/api/v1/robots/" + ROBOT_ID + "/telemetry");

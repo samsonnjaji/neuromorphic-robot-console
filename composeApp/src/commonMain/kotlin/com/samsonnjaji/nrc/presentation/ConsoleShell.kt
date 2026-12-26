@@ -58,6 +58,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.samsonnjaji.nrc.app.ConsoleState
@@ -207,7 +208,7 @@ private fun StatusBar(state: ConsoleState, console: NrcConsole, screen: Screen, 
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 if (wide || screen == Screen.LIVE) robot else screen.label, Modifier.semantics { heading() },
-                style = if (wide) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineMedium, maxLines = 1, overflow = TextOverflow.Ellipsis
+                style = if (wide) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineMedium, maxLines = 2, overflow = TextOverflow.Ellipsis
             )
             LinkLine(state)
         }
@@ -293,7 +294,7 @@ private fun FieldTest(marks: List<FieldMark>, canUndo: Boolean, twoEyes: Boolean
         val missed = marks.count { it.kind == MistakeKind.MISSED }
         Text(
             if (marks.isEmpty()) hint else "$missed missed, ${mistakeCount(marks.size - missed, "false alarm")}",
-            Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.bodyMedium.merge(Figures)
+            Modifier.weight(1f).padding(vertical = 8.dp).semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.bodyMedium.merge(Figures)
         )
         if (canUndo) TextButton(console::undoMark) { Text("Undo") }
     }
@@ -310,9 +311,9 @@ private fun MistakeButtons(mark: (MistakeKind) -> Unit) {
     Row(Modifier.fillMaxWidth().padding(end = 8.dp), Arrangement.spacedBy(10.dp)) {
         MistakeKind.entries.forEach { kind ->
             Button(
-                { mark(kind) }, Modifier.weight(1f).height(56.dp), shape = ControlShape,
+                { mark(kind) }, Modifier.weight(1f).heightIn(min = 56.dp), shape = ControlShape, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = colors.panelTop, contentColor = colors.ink)
-            ) { Text(kind.displayName, maxLines = 1, softWrap = false) }
+            ) { Text(kind.displayName, textAlign = TextAlign.Center) }
         }
     }
 }

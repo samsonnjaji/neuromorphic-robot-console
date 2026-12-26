@@ -125,11 +125,14 @@ def main() -> None:
             actors.append(sensor)
             sensor.listen(listener)
         print(f"Driving in {arguments.condition}. Record in the NRC app and label the mission with the same condition. Ctrl+C stops.", flush=True)
+        # The number must keep rising, also after a restart, so it starts from the clock.
+        sequence = time.time_ns() // 1000
         while True:
-            now, place, speed = time.time_ns(), car.get_transform(), car.get_velocity()
+            sequence += 1
+            place, speed = car.get_transform(), car.get_velocity()
             nrc.publish(
                 {
-                    "sequence": now // 1000, "timestampMs": now // 1_000_000,
+                    "sequence": sequence, "timestampMs": time.time_ns() // 1_000_000,
                     "xMeters": round(place.location.x, 2), "yMeters": round(-place.location.y, 2),
                     "headingRadians": round(-math.radians(place.rotation.yaw), 4),
                     "linearVelocityMps": round(math.hypot(speed.x, speed.y), 2), **readings.take(),

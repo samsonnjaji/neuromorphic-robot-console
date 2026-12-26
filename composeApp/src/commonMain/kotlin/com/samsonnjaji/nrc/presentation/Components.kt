@@ -51,10 +51,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 
@@ -166,16 +163,11 @@ private fun MetricCell(metric: Metric, modifier: Modifier) {
 }
 
 /** The value with its unit in small type; with very large text the unit moves to its own line. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Figure(metric: Metric) {
-    val small = MaterialTheme.typography.bodySmall.toSpanStyle().copy(color = colors.quiet)
-    Text(
-        buildAnnotatedString {
-            append(metric.value ?: "\u2013")
-            if (metric.value != null && metric.unit.isNotEmpty()) withStyle(small) { append(" " + metric.unit) }
-        },
-        maxLines = 2, style = MaterialTheme.typography.headlineSmall.merge(Figures).copy(lineHeight = TextUnit.Unspecified)
-    )
+private fun Figure(metric: Metric) = FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+    Text(metric.value ?: "\u2013", Modifier.alignByBaseline(), maxLines = 1, style = MaterialTheme.typography.headlineSmall.merge(Figures))
+    if (metric.value != null && metric.unit.isNotEmpty()) Quiet(metric.unit, Modifier.alignByBaseline())
 }
 
 /** A share of a true maximum as an open dial. */
@@ -236,7 +228,7 @@ private fun NrcButton(text: String, onClick: () -> Unit, modifier: Modifier, ena
     Button(
         onClick, modifier.heightIn(min = 44.dp), enabled, shape = ControlShape,
         colors = ButtonDefaults.buttonColors(
-            containerColor = fill, contentColor = ink, disabledContainerColor = colors.raised.copy(alpha = 0.5f), disabledContentColor = colors.quiet.copy(alpha = 0.7f)
+            containerColor = fill, contentColor = ink, disabledContainerColor = colors.quiet.copy(alpha = 0.14f), disabledContentColor = colors.quiet.copy(alpha = 0.7f)
         ),
         contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp)
     ) {

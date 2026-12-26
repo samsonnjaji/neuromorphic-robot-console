@@ -22,6 +22,8 @@ Update the server before the robots. An older server refuses the new camera and 
 
 ### Fixed
 
+- Settings showed millions of missed frames for robots that number their messages from the clock, as the example in the guide did.
+- With large text, labels are no longer cut off, and text buttons are easier to read in the light theme.
 - `nrc-edge` could not upload recordings to a server behind Cloudflare, which refuses the default name of Python's web client.
 - Opening the web app on Cloudflare during an update could leave a browser on "Loading NRC" for good.
 

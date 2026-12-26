@@ -196,10 +196,11 @@ read -rsp "Access token: " NRC_API_TOKEN &amp;&amp; export NRC_API_TOKEN
 # Through a server: the server's https:// address, and its access token.
 ADDRESS, PASSWORD = "http://127.0.0.1:8791", "ABCD-2345"
 ROBOT = "rover-01"  # a name you choose
+sequence = time.time_ns() // 1000  # must keep rising, also after a restart
 
 while True:
-    now = time.time_ns()
-    reading = {"sequence": now // 1000, "timestampMs": now // 1_000_000,
+    sequence += 1
+    reading = {"sequence": sequence, "timestampMs": time.time_ns() // 1_000_000,
                "batteryPercent": 80, "linearVelocityMps": 0.3}
     body = {"schemaVersion": 1, "messageType": "telemetry.snapshot", "robotId": ROBOT,
             "sequence": reading["sequence"], "timestampUnixMs": reading["timestampMs"], "payload": reading}

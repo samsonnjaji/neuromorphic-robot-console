@@ -20,7 +20,7 @@ A robot sends snapshots to `POST /api/v1/robots/{robotId}/telemetry`. Clients re
 }
 ```
 
-- `sequence` must rise with every message of a robot, also after the sender restarts. The payload repeats it.
+- `sequence` must rise by one with every message of a robot, and must also be higher after the sender restarts. Start it from the clock, for example the time in microseconds, and add one for each message. The payload repeats it. Clients count skipped numbers as missed messages.
 - `timestampUnixMs` is the time at the robot.
 
 ## Payload rules

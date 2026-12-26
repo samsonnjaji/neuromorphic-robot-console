@@ -107,7 +107,8 @@ fun NrcTheme(choice: ThemeChoice, onShown: (dark: Boolean) -> Unit = {}, content
     LaunchedEffect(dark) { onShown(dark) }
     val c = if (dark) Dark else Light
     val scheme = (if (dark) darkColorScheme() else lightColorScheme()).copy(
-        primary = c.accent, onPrimary = c.onAccent, primaryContainer = c.raised, onPrimaryContainer = c.ink,
+        // Text buttons use this color, so it must be readable as text. The accent is not in the light theme.
+        primary = c.on, onPrimary = c.ground, primaryContainer = c.raised, onPrimaryContainer = c.ink,
         secondary = c.quiet, onSecondary = c.ground, secondaryContainer = c.raised, onSecondaryContainer = c.ink,
         background = c.ground, onBackground = c.ink, surface = c.ground, onSurface = c.ink,
         surfaceVariant = c.panel, onSurfaceVariant = c.quiet, surfaceContainer = c.panel, surfaceContainerHigh = c.panel,

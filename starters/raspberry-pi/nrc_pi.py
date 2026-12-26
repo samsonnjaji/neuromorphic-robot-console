@@ -50,10 +50,11 @@ def main() -> None:
     nrc = TelemetryPublisher("http://127.0.0.1:8791", ROBOT_ID, code)
     camera = open_camera()
     print(f"Sending as {ROBOT_ID}. Find it in the NRC app with Find robots on this Wi-Fi.", flush=True)
+    # The number must keep rising, also after a restart, so it starts from the clock.
+    sequence = time.time_ns() // 1000
     while True:
-        now = time.time_ns()
-        # The number must keep rising, also after a restart, so it comes from the clock.
-        snapshot = {"sequence": now // 1000, "timestampMs": now // 1_000_000, **read_sensors()}
+        sequence += 1
+        snapshot = {"sequence": sequence, "timestampMs": time.time_ns() // 1_000_000, **read_sensors()}
         if camera:
             snapshot["cameraJpeg"] = take_picture(camera)
         try:

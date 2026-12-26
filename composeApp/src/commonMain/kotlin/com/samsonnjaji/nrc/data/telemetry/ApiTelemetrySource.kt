@@ -80,11 +80,14 @@ class ApiTelemetrySource(
             _stats.value = stats.copy(rejected = stats.rejected + 1)
             return
         }
-        val missed = if (previous < 0) 0 else envelope.sequence - previous - 1
-        _stats.value = stats.copy(accepted = stats.accepted + 1, missed = stats.missed + missed)
+        _stats.value = stats.copy(accepted = stats.accepted + 1, missed = stats.missed + missedBetween(previous, envelope.sequence))
         _telemetry.value = envelope.payload
     }
 }
+
+/** Senders start counting from the clock, so a very large step is a restart or a sender that does not count, not lost messages. */
+internal fun missedBetween(previous: Long, current: Long): Long =
+    (current - previous - 1).takeIf { previous >= 0 && it <= 10_000 } ?: 0
 
 /** Doubles from half a second up to 15 seconds, with jitter so many clients do not reconnect together. */
 internal fun reconnectDelayMs(failures: Int, jitter: Float): Long {
