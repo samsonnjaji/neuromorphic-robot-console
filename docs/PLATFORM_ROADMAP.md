@@ -6,32 +6,36 @@ This roadmap sequences platform work so that every phase produces a usable, test
 
 **Aim:** NRC answers one question better than any other tool: *can this robot still see when conditions get bad, and can you prove it?*
 
-Watching a ROS 2 robot from a phone is no longer special; several apps do it ([comparison](MARKET_POSITIONING.md#phone-apps-for-ros-2)). Nothing below is built yet. The order is the plan, and user interviews can change it.
+Watching a ROS 2 robot from a phone is no longer special; several apps do it ([comparison](MARKET_POSITIONING.md#phone-apps-for-ros-2)). Ticked items are in 1.3.0. The order is the plan, and user interviews can change it.
 
 ### Step 1 — Trust the basics
 
-- [ ] Test with one physical robot and one physical phone.
-- [ ] Encrypt the connection on the same Wi-Fi, and pair by scanning a QR code.
-- [ ] Show the robot's camera picture live and in replay. NRC shows detections today, but not the picture they came from.
-- [ ] Alert the phone while the app is in the background: low battery, emergency stop, connection lost.
-- [ ] Publish on Google Play.
+- [ ] Test with one physical robot and one physical phone. The [test plan](FIELD_TEST_PLAN.md) lists parts, costs and steps.
+- [x] Encrypt the connection on the same Wi-Fi, and pair by scanning a QR code.
+- [x] Show the robot's camera picture live and in replay.
+- [x] Alert the phone while the app is in the background: low battery, emergency stop, connection lost.
+- [ ] Publish on Google Play. The [texts and answers](STORES.md) are ready; the account is the owner's step.
 
 **Done when:** a new user watches their own robot within ten minutes, without help.
 
 ### Step 2 — Prove what the robot sees
 
-- [ ] **Field test mode.** Walk beside the robot and tap **Missed it** or **False alarm** when it gets something wrong. The taps are saved on the mission timeline, so NRC can count real mistakes instead of showing only the model's own confidence.
-- [ ] **Black box.** The robot program keeps the last 30 seconds in memory and saves them by itself when an alert starts, so the moment before a failure is never lost.
-- [ ] **Two eyes.** Show a normal camera and an event camera side by side on the same moment, with the mistakes of each one counted.
-- [ ] **Before and after.** Run two versions of a model on the same recording and show what got better or worse in each condition.
+- [x] **Field test mode.** Walk beside the robot and tap **Missed it** or **False alarm** when it gets something wrong. The taps are saved on the mission timeline, so NRC can count real mistakes instead of showing only the model's own confidence.
+- [x] **Black box.** The robot program keeps the last 30 seconds in memory and saves them by itself when an alert starts, so the moment before a failure is never lost.
+- [x] **Two eyes.** Show a normal camera and an event camera side by side on the same moment, with the mistakes of each one counted.
+- [x] **Before and after.** Name the model version of each mission and see what got better or worse in each condition.
 - [ ] **Proof report.** One page to share: conditions tested, minutes recorded, mistakes counted, model version, and what was not tested. It is evidence, not a safety certificate.
+- [x] **Radar** next to LiDAR in the live view.
+- [x] **Datasets and simulator.** Turn DSEC, ACDC or K-Radar sequences into missions and count mistakes against their labels, or watch a CARLA car live ([how](DATASETS.md)).
+- [ ] Run the comparison on full downloads of these datasets and in CARLA.
+- [ ] A label for snow, and radar point clouds.
 
 **Done when:** a team finds a mistake in the field, fixes its model, and shows with NRC that the fix works.
 
 ### Step 3 — Reach more people
 
-- [ ] Starter kits for robots without ROS 2, such as Raspberry Pi and ESP32 projects, for students and makers.
-- [ ] iPhone app.
+- [x] Starter kits for robots without ROS 2, such as Raspberry Pi and ESP32 projects, for students and makers.
+- [ ] iPhone app ([what it takes](STORES.md#iphone)).
 - [ ] Ask about a recording in plain words. Each answer links to the moment it came from. Other tools already have assistants, so this waits until NRC has field test data worth asking about.
 
 ### Not planned

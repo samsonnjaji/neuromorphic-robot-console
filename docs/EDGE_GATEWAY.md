@@ -1,9 +1,10 @@
 # NRC edge gateway
 
-`services/edge-gateway` is the read-only link between a robot and an NRC server. It has two jobs:
+`services/edge-gateway` is the read-only link between a robot and an NRC server. It has three jobs:
 
 - **Live:** `nrc-edge live` subscribes to the ROS 2 topics you name and streams compact snapshots to the server.
 - **Recordings:** `nrc-edge ros2-capture` records named topics to MCAP, and `nrc-edge ingest` uploads an MCAP file with a provenance manifest and verified checksums.
+- **Datasets:** `nrc-edge dataset` turns recorded pictures into a mission for the app ([how](DATASETS.md)).
 
 See the [usage guide](../services/edge-gateway/README.md) for commands and topic types, and the [recording manifest schema](../schemas/edge-recording-manifest.v2.schema.json).
 
@@ -14,6 +15,14 @@ See the [usage guide](../services/edge-gateway/README.md) for commands and topic
 - Dense LiDAR scans are reduced to 180 directions. Each keeps its nearest return, so an obstacle is never hidden.
 - Up to 200 camera events are drawn per snapshot, but the event rate counts all of them.
 - If the server is unreachable, snapshots are dropped and streaming resumes when it returns. Record with `ros2-capture` when every sample matters.
+
+## Same Wi-Fi
+
+`--nearby` and `nrc-edge nearby` answer apps on the network on port 8791. The gateway makes its own certificate once, in `~/.nrc-edge-identity.pem`, and proves with the pairing code that the certificate is its own. The app accepts only that certificate, so another device cannot pretend to be the robot. Nobody can vouch for a robot on a private network, and this replaces that. Apps before 1.3.0 still connect without encryption, and so do the ESP32 starter and other own code that uses `http://`.
+
+## Black box
+
+With `--black-box FOLDER` the gateway keeps the last 30 seconds in memory. When an alert starts, it writes them to a mission file at once and adds the next 10 seconds. It keeps the newest 20 files.
 
 ## Recording provenance
 

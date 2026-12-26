@@ -1,9 +1,23 @@
 # Changelog
 
-## Unreleased
+## 1.3.0
+
+Update the server before the robots. An older server refuses the new camera and radar readings.
 
 ### Added
 
+- **Field test.** Tap **Missed it** or **False alarm** during a recording. The conditions report counts mistakes per minute, and a one-page proof report says what was tested and what was not.
+- **Camera picture** in the live view and in replay.
+- **Two eyes.** Detections of a normal and an event camera side by side, each with its own mistakes.
+- **Before and after.** Name the model version of a mission and see what got better or worse.
+- **Radar** next to LiDAR, with what comes closer in its own color.
+- **Black box.** `--black-box` on the robot saves the 30 seconds before an alert by itself.
+- **Phone alerts** on Android while the app is in the background: low battery, emergency stop, connection lost.
+- **Pair by QR code**, and encryption on the same Wi-Fi.
+- **Datasets.** `nrc-edge dataset` turns DSEC, ACDC, K-Radar or your own pictures into missions and counts mistakes against labels.
+- [Starters](starters/README.md) for Raspberry Pi, ESP32 and the CARLA simulator.
+- A [test plan](docs/FIELD_TEST_PLAN.md) for a real robot and a drone, and the [store steps](docs/STORES.md).
+- Pages for [privacy](https://nrc.sionaglobal.com/privacy/) and for opening a robot's QR code.
 - The guide for connecting a robot is now a [web page](https://nrc.sionaglobal.com/guide/), and it also covers connecting through a server. **How to connect** opens it from the apps.
 
 ### Fixed

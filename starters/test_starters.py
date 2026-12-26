@@ -26,11 +26,22 @@ class CarlaTests(unittest.TestCase):
     """Only the conversions. The connection to CARLA needs a computer with a strong graphics card."""
 
     def setUp(self) -> None:
-        sys.modules["carla"] = types.ModuleType("carla")
+        try:
+            import carla  # noqa: F401
+        except ImportError:
+            sys.modules["carla"] = types.ModuleType("carla")
         spec = importlib.util.spec_from_file_location("nrc_carla", STARTERS / "carla/nrc_carla.py")
         self.module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(self.module)
         self.readings = self.module.Readings()
+
+    def test_carla_knows_every_weather_setting(self) -> None:
+        weather = getattr(sys.modules["carla"], "WeatherParameters", None)
+        if weather is None:
+            self.skipTest("carla is not installed")
+        for condition, settings in self.module.WEATHER.items():
+            for name in settings:
+                self.assertTrue(hasattr(weather(), name), f"{condition}: {name}")
 
     def test_the_picture_keeps_its_colours_and_is_sent_once(self) -> None:
         pixels = numpy.zeros((270, 480, 4), dtype=numpy.uint8)

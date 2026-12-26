@@ -1,0 +1,4 @@
+[{
+  "relation": ["delegate_permission/common.handle_all_urls"],
+  "target": { "namespace": "android_app", "package_name": "com.samsonnjaji.nrc", "sha256_cert_fingerprints": ["E8:3F:73:BF:B9:46:33:E5:8A:BD:8B:6E:4D:A0:36:DE:BF:94:5E:1A:C7:52:47:FF:F2:7F:D4:AC:68:9C:2B:92"] }
+}]

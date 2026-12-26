@@ -18,7 +18,7 @@ docker run -d --name nrc-edge --restart unless-stopped --network host --ipc host
   --odom-topic /odom --scan-topic /scan --battery-topic /battery_state
 ```
 
-To watch the robot from apps on the same Wi-Fi without a server, replace the `--api-url` line with `--nearby --robot-id rover-01` and leave out the token. The program shows a code to type in the app; `docker logs nrc-edge` shows it again. See [Connect a robot](../../docs/CONNECT_A_ROBOT.md).
+To watch the robot from apps on the same Wi-Fi without a server, replace the `--api-url` line with `--nearby --robot-id rover-01` and leave out the token. The program shows a code to type in the app, and in a terminal also a QR code; `docker logs nrc-edge` shows the code again. See [Connect a robot](../../docs/CONNECT_A_ROBOT.md).
 
 Name only the topics the robot has. Each option expects one message type:
 
@@ -29,9 +29,12 @@ Name only the topics the robot has. Each option expects one message type:
 | `--imu-topic` | `sensor_msgs/Imu` | Acceleration, and turn rate without odometry |
 | `--battery-topic` | `sensor_msgs/BatteryState` | Battery |
 | `--emergency-stop-topic` | `std_msgs/Bool` | Emergency stop state, true when stopped |
+| `--camera-topic` | `sensor_msgs/CompressedImage` | Camera picture, twice a second |
 | `--detections-topic` | `vision_msgs/Detection2DArray` | Detected objects and confidence |
 | `--camera-info-topic` | `sensor_msgs/CameraInfo` | Adds the direction of each detection |
 | `--events-topic` | `event_camera_msgs/EventPacket` | Event camera and event rate |
+| `--event-detections-topic` | `vision_msgs/Detection2DArray` | Detections of the event camera |
+| `--radar-topic` | `radar_msgs/RadarScan` | Radar points and their speed |
 | `--inference-latency-ms-topic` | `std_msgs/Float32` | Model inference time in milliseconds |
 | `--cpu-percent-topic` | `std_msgs/Float32` | CPU load |
 | `--snn-topic` | `std_msgs/String` | Spiking layers, as JSON |
@@ -44,7 +47,15 @@ The spiking-layer message is a JSON list:
 [{"layerName": "ALIF-1", "activeNeurons": 128, "neuronCount": 256, "spikesPerSecond": 640, "meanMembranePotentialMv": -61.2}]
 ```
 
-Without the container, source ROS 2 first, install the package as described below, and add `ros-jazzy-vision-msgs` or `ros-jazzy-event-camera-py` if you use those topics.
+Without the container, source ROS 2 first, install the package as described below, and add `ros-jazzy-vision-msgs`, `ros-jazzy-radar-msgs`, `ros-jazzy-event-camera-py` or Pillow (`[camera]`) if you use those topics.
+
+## Black box
+
+`--black-box FOLDER` saves the 30 seconds before an alert and the 10 seconds after it. It works with `live` and `nearby`, also when no app is watching.
+
+## Datasets
+
+`nrc-edge dataset` turns recorded pictures into a mission and can count a model's mistakes against labels. See [Test a model on datasets](../../docs/DATASETS.md).
 
 ## MCAP recordings
 

@@ -39,7 +39,7 @@ import com.samsonnjaji.nrc.app.NrcConsole
 import com.samsonnjaji.nrc.app.formatTimestamp
 import com.samsonnjaji.nrc.data.platform.ThemeChoice
 
-const val APP_VERSION = "1.2.0"
+const val APP_VERSION = "1.3.0"
 
 @Composable
 fun SettingsScreen(state: ConsoleState, console: NrcConsole, wide: Boolean) {

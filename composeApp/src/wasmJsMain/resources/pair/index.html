@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Connect to this robot</title>
+<meta name="description" content="Opens the robot whose QR code you scanned in the NRC app.">
+<meta name="color-scheme" content="dark light">
+<link rel="icon" href="/nrc.png">
+<style>
+@font-face { font-family: "Ubuntu Sans"; src: url("/composeResources/com.samsonnjaji.nrc.resources/font/ubuntu_sans.ttf"); font-weight: 100 800; font-display: swap; }
+/* The colors of the app, see Theme.kt. */
+:root { --ground: #0B0E12; --panel: #111820; --raised: #2A3038; --well: #0A1219; --line: #29313A; --ink: #F4F6F8; --quiet: #9DA8B4; --accent: #FF8A1F; --on-accent: #1A0E02; --on: #FF9A3D; --off: #6FA8FF; }
+@media (prefers-color-scheme: light) {
+  :root { --ground: #EDF0F3; --panel: #FFFFFF; --raised: #E3E8EC; --well: #D9DFE5; --line: #CFD6DD; --ink: #12161B; --quiet: #4F5966; --accent: #EC6A00; --on: #944800; --off: #1A55C4; }
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: 24px; }
+body { margin: 0; background: var(--ground); color: var(--ink); font: 400 1.0625rem/1.6 "Ubuntu Sans", system-ui, sans-serif; }
+.page { max-width: 1040px; margin: 0 auto; padding: 0 24px 96px; }
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 28px; padding: 24px 0; }
+.brand { display: flex; align-items: center; gap: 12px; margin-right: auto; font-size: 1.375rem; color: var(--ink); text-decoration: none; }
+.brand img { width: 34px; height: 34px; border-radius: 9px; }
+a { color: var(--off); text-underline-offset: 3px; }
+:focus-visible { outline: 3px solid var(--off); outline-offset: 3px; border-radius: 6px; }
+h1, h2, h3 { line-height: 1.15; text-wrap: balance; margin: 0; }
+h1 { font-weight: 300; font-size: clamp(2.5rem, 7vw, 4.25rem); letter-spacing: -.02em; margin-top: 40px; }
+h2 { font-weight: 300; font-size: clamp(1.9rem, 4.5vw, 2.75rem); letter-spacing: -.01em; }
+h3 { font-weight: 600; font-size: 1.25rem; margin-top: 48px; }
+p, ul, ol { max-width: 68ch; }
+.lead { font-size: 1.25rem; color: var(--quiet); max-width: 56ch; }
+button, .button { font: 600 1rem/1.2 "Ubuntu Sans", system-ui, sans-serif; min-height: 44px; padding: 12px 20px; border: 0; border-radius: 14px; background: var(--raised); color: var(--ink); cursor: pointer; text-decoration: none; display: inline-block; }
+.button.main { background: var(--accent); color: var(--on-accent); }
+.actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 16px; }
+footer { margin-top: 104px; padding-top: 28px; border-top: 1px solid var(--line); color: var(--quiet); }
+h2 { font-size: 1.75rem; margin-top: 56px; }
+</style>
+</head>
+<body>
+<div class="page">
+<header>
+  <a class="brand" href="/"><img src="/nrc.png" alt="">NRC</a>
+  <a href="/guide/">How to connect</a>
+</header>
+<main>
+<h1>Connect to this robot</h1>
+<div id="found" hidden>
+  <p class="lead">Your phone must be on the same Wi-Fi as the robot. NRC asks you before it connects.</p>
+  <div class="actions"><a class="button main" id="open">Open in NRC</a>
+  <a class="button" href="https://github.com/samsonnjaji/neuromorphic-robot-console/releases/latest">Get the app</a></div>
+  <h2>On a computer</h2>
+  <p>Open NRC, choose <strong>Find robots on this Wi-Fi</strong>, choose the robot and type this code: <strong id="code"></strong></p>
+  <p>There is no iPhone app yet. An iPhone can watch a robot in the browser <a href="/guide/#server">through a server</a>.</p>
+</div>
+<p class="lead" id="missing">This page opens from the QR code that a robot shows. Scan that code again, or read <a href="/guide/">how to connect</a>.</p>
+</main>
+</div>
+<script>
+// The code stays in this browser: what follows the # is never sent to the website.
+const link = location.hash.slice(1), code = new URLSearchParams(link).get('c')
+if (/^[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(code)) {
+  document.getElementById('open').href = 'nrc://pair?' + link
+  document.getElementById('code').textContent = code
+  document.getElementById('found').hidden = false
+  document.getElementById('missing').hidden = true
+}
+</script>
+</body>
+</html>

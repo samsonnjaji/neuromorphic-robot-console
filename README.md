@@ -12,7 +12,7 @@ It streams a robot's sensors and perception results live, records missions, and 
 
 1. Install the app from the [releases page](https://github.com/samsonnjaji/neuromorphic-robot-console/releases/latest).
 2. Start the NRC program on the robot: `nrc-edge live --nearby` with its ROS 2 topics, or `nrc-edge nearby` without ROS 2.
-3. In the app, choose **Find robots on this Wi-Fi**, choose the robot and type the code it shows.
+3. In the app, choose **Find robots on this Wi-Fi**, choose the robot and type the code it shows. On Android you can scan its QR code instead.
 
 **A robot anywhere.** The robot sends to [your own NRC server](deploy/render/README.md), and you open the server's address in a browser or enter it in the app.
 
@@ -29,9 +29,12 @@ To build the apps yourself you need JDK 17:
 
 ## What it does
 
-- **Live:** event camera, LiDAR with the driven path, spiking-network activity, detections, readings with 30 seconds of history, and alerts. A value the robot does not report is shown as not reported.
-- **Missions:** record telemetry to the device, replay it with seek and speed control, and exchange missions as files or CSV.
-- **Conditions:** label missions as clear, rain, fog, low light or dust, then compare measured detections, confidence, LiDAR returns, event rate and inference time.
+- **Field test:** tap **Missed it** or **False alarm** while you walk beside the robot, and get a one-page proof report with real counts.
+- **Live:** camera picture, event camera, LiDAR and radar with the driven path, spiking-network activity, detections, readings with 30 seconds of history, and alerts, on the phone also in the background. A value the robot does not report is shown as not reported.
+- **Missions:** record telemetry to the device, replay it with seek and speed control, and exchange missions as files or CSV. The robot's black box saves the 30 seconds before a failure by itself.
+- **Conditions:** label missions as clear, rain, fog, low light or dust, then compare counted mistakes, detections, confidence, LiDAR returns, event rate and inference time. Compare two versions of a model, or a normal with an event camera.
+- **Datasets:** turn DSEC, ACDC or K-Radar pictures into missions and count mistakes against their labels.
+- **Starters:** Raspberry Pi, ESP32 and the CARLA simulator, without ROS 2.
 - **Experiments:** publish comparisons to a shared server and review past runs.
 - **Server:** experiment, run and recording lifecycle in PostgreSQL, checksum-verified uploads to S3-compatible storage, telemetry ingestion and WebSocket streams, protected by an access token.
 - **Edge gateway:** streams ROS 2 topics live to a server or to apps on the same Wi-Fi, captures them to MCAP, and uploads recordings. Read-only.
@@ -64,6 +67,10 @@ Android, desktop and web share one Kotlin codebase, including the interface.
 - [Safety model](docs/SAFETY_MODEL.md)
 - [Connect a robot](https://nrc.sionaglobal.com/guide/)
 - [Edge Gateway](docs/EDGE_GATEWAY.md)
+- [Starters for Raspberry Pi, ESP32 and CARLA](starters/README.md)
+- [Test a model on datasets and in a simulator](docs/DATASETS.md)
+- [Plan for testing on a real robot and a drone](docs/FIELD_TEST_PLAN.md)
+- [Google Play and App Store](docs/STORES.md)
 - [Run an NRC server](deploy/server/README.md)
 - [Releasing](docs/RELEASING.md)
 - [Changelog](CHANGELOG.md)

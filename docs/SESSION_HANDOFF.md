@@ -1,6 +1,6 @@
 # NRC session handoff
 
-**Last updated:** 2026-12-23, version 1.1.0 is published. The remote repository is the source of truth: check `main`, open pull requests and the latest CI run first. What changed is in the [changelog](../CHANGELOG.md), how to publish in [RELEASING.md](RELEASING.md), and older history in Git.
+**Last updated:** 2026-12-26, version 1.3.0 is being released. The remote repository is the source of truth: check `main`, open pull requests and the latest CI run first. What changed is in the [changelog](../CHANGELOG.md), how to publish in [RELEASING.md](RELEASING.md), and older history in Git.
 
 ## 1. Product direction and agreed architecture
 
@@ -19,10 +19,10 @@ No remote robot actuation in the initial release. Any later control plane needs 
 
 ## 2. Next steps
 
-1. Stream one physical robot with `nrc-edge live`, and record it in at least two conditions.
+1. Follow the [test plan](FIELD_TEST_PLAN.md) with one physical robot.
 2. Run the Android app on a physical phone.
 3. Add user accounts and per-device credentials.
-4. Add labelled ground truth, then an inference worker that compares a conventional detector with a spiking network.
+4. Run `nrc-edge dataset` on full datasets, then add an inference worker that compares a conventional detector with a spiking network.
 
 ## 3. On the development PC
 
