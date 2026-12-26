@@ -28,7 +28,7 @@ class EventPicture:
         self._forget()
 
     def _forget(self) -> None:
-        self._newest = self._numpy.full(self._shape, -EVENT_WINDOW_US, dtype="i8")
+        self._newest = self._numpy.full(self._shape, -EVENT_WINDOW_US - 1, dtype="i8")
         self._colour = self._numpy.zeros(self._shape, dtype="u1")
         self._now = 0
 
@@ -47,7 +47,7 @@ class EventPicture:
     def png(self) -> str:
         from PIL import Image
 
-        recent = self._newest > self._now - EVENT_WINDOW_US
+        recent = self._newest >= self._now - EVENT_WINDOW_US
         picture = Image.fromarray(self._numpy.where(recent, self._colour, 0).astype("u1"))
         picture.putpalette(EVENT_COLOURS)
         file = io.BytesIO()

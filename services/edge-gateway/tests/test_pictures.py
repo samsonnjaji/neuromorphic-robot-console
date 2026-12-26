@@ -27,8 +27,8 @@ class PicturesTests(unittest.TestCase):
 
     def test_the_newest_event_colours_a_pixel_and_old_events_leave(self) -> None:
         picture = EventPicture(640, 480)
-        self.add(picture, (1, 0, 1, 0), (2, 0, 1, 10_000), (2, 0, 0, 20_000), (3, 0, 0, 20_000), (3, 0, 1, 33_000))
-        self.assertEqual([DARK, DARK, BLUE, WHITE], self.pixels(picture, (0, 0), (1, 0), (2, 0), (3, 0)))
+        self.add(picture, (1, 0, 1, 0), (4, 0, 1, 1), (2, 0, 1, 10_000), (2, 0, 0, 20_000), (3, 0, 0, 20_000), (3, 0, 1, 33_001))
+        self.assertEqual([DARK, DARK, BLUE, WHITE, WHITE], self.pixels(picture, (0, 0), (1, 0), (2, 0), (3, 0), (4, 0)))
         self.add(picture, (5, 5, 1, 60_000))
         self.assertEqual([DARK, WHITE, WHITE], self.pixels(picture, (2, 0), (3, 0), (5, 5)))
 
