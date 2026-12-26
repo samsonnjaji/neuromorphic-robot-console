@@ -62,9 +62,10 @@ class CarlaTests(unittest.TestCase):
 
     def test_events_are_scaled(self) -> None:
         packet = numpy.array([(240, 135, 1, True)] * 1000, dtype=[("x", "u2"), ("y", "u2"), ("t", "i8"), ("pol", "?")])
-        self.readings.events(types.SimpleNamespace(raw_data=packet.tobytes(), width=480, height=270))
+        for seconds in (5.0, 5.5):
+            self.readings.events(types.SimpleNamespace(raw_data=packet.tobytes(), width=480, height=270, timestamp=seconds))
         values = self.readings.take()
-        self.assertEqual((10_000, 200, {"x": 0.5, "y": 0.5, "polarity": 1}), (values["eventRateHz"], len(values["events"]), values["events"][0]))
+        self.assertEqual((2_000, 200, {"x": 0.5, "y": 0.5, "polarity": 1}), (values["eventRateHz"], len(values["events"]), values["events"][0]))
 
 
 @unittest.skipUnless(hasattr(os, "getloadavg"), "a Raspberry Pi runs Linux")

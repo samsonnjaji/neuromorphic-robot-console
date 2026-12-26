@@ -38,6 +38,7 @@ class Readings:
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self._values: dict = {}
+        self._events_at: float | None = None
 
     def set(self, **values) -> None:
         with self._lock:
@@ -58,8 +59,11 @@ class Readings:
     def events(self, packet) -> None:
         events = numpy.frombuffer(packet.raw_data, dtype=[("x", "u2"), ("y", "u2"), ("t", "i8"), ("pol", "?")])
         some = events[:: max(1, math.ceil(len(events) / MAX_EVENTS))]
+        # A slow computer simulates longer steps, so the time between two packets is measured.
+        seconds = packet.timestamp - self._events_at if self._events_at is not None else 0
+        self._events_at = packet.timestamp
         self.set(
-            eventRateHz=round(len(events) * 10),
+            **({"eventRateHz": round(len(events) / seconds)} if seconds > 0 else {}),
             events=[{"x": round(int(e["x"]) / packet.width, 3), "y": round(int(e["y"]) / packet.height, 3), "polarity": 1 if e["pol"] else -1} for e in some],
         )
 
