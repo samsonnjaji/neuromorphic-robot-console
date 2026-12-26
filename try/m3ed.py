@@ -1,9 +1,8 @@
 """One M3ED drive -> pictures, times, LiDAR scans of `seconds` from `start`, and the results of two models."""
 import json, sys, time
 from pathlib import Path
-import h5py, hdf5plugin, numpy as np, torch, torchvision
+import h5py, hdf5plugin, numpy as np
 from PIL import Image
-from torchvision.models import detection as d
 sys.path.insert(0, str(Path(__file__).parent)); from ouster import points
 f, out, start, seconds = h5py.File(sys.argv[1], 'r'), Path(sys.argv[2]), float(sys.argv[3]), float(sys.argv[4])
 for n in ('grey', 'colour', 'lidar'): (out / n).mkdir(parents=True)
@@ -24,6 +23,9 @@ for j in (10, len(times) // 2, len(times) - 5):
     v = np.zeros(b - a, dtype=[('x', '<u2'), ('y', '<u2'), ('p', '<i2'), ('pad', '<i2'), ('t', '<i8')])
     for key in 'xypt': v[key] = e[key][a:b]
     v.tofile(out / f'raw_{j}.bin')
+if "--no-models" in sys.argv: sys.exit()
+import torch, torchvision
+from torchvision.models import detection as d
 names = {1: "pedestrian", 2: "bicycle", 3: "car", 4: "motorcycle", 6: "bus", 7: "train", 8: "truck"}
 for key, build in (("small", d.fasterrcnn_mobilenet_v3_large_320_fpn), ("large", d.fasterrcnn_resnet50_fpn_v2)):
     model = build(weights="COCO_V1").eval(); results = []; began = time.time()

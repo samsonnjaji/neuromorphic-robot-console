@@ -1,6 +1,6 @@
 name: M3ED
 on: {push: {branches: [try-m3ed]}}
-permissions: {contents: read}
+permissions: {contents: read, actions: read}
 jobs:
   drive:
     runs-on: ubuntu-24.04
@@ -14,19 +14,21 @@ jobs:
       - run: |
           df -h / | tail -1
           (sudo apt-get update -qq; sudo apt-get install -y -qq libopencv-dev > /dev/null; git clone -q --depth 1 https://github.com/prophesee-ai/openeb /tmp/openeb) &
-          (pip install -q torch torchvision --index-url https://download.pytorch.org/whl/cpu && pip install -q "./services/edge-gateway[dataset]") &
+          (pip install -q "./services/edge-gateway[dataset]") &
           (time aws s3 cp --no-sign-request --region us-west-2 --only-show-errors s3://m3ed-dist/processed/$F/${F}_data.h5 /tmp/$F.h5) &
           wait; ls -la /tmp/$F.h5
-      - run: python try/m3ed.py /tmp/$F.h5 out 6 20
+      - run: python try/m3ed.py /tmp/$F.h5 out 6 20 --no-models
       - name: compare with Prophesee's own code
         run: |
           I=$(find /tmp/openeb/sdk/modules -path '*cpp/include' -type d | sed 's/^/-I/' | tr '\n' ' ')
           g++ -std=c++17 -O2 $I $(pkg-config --cflags opencv4) try/reference.cpp /tmp/openeb/sdk/modules/core/cpp/src/algorithms/base_frame_generation_algorithm.cpp -o reference -lopencv_core -lopencv_imgcodecs -lopencv_imgproc 2>&1 | grep -E "error|undefined" | head -20
           for r in out/raw_*.bin; do ./reference $r ${r%.bin}.png; done; python try/compare.py out
       - if: '!cancelled()'
+        env: {GH_TOKEN: '${{ github.token }}'}
         run: |
-          mkdir missions
-          for m in small large; do nrc-edge dataset out/grey --condition ${{ matrix.c }} --output missions/${{ matrix.n }}-$m.nrc.jsonl --name "Philadelphia by ${{ matrix.n }}, $m model" --timestamps out/timestamps.txt --events /tmp/$F.h5 --lidar out/lidar --other-camera Colour=out/colour --detections out/$m.json --model "Faster R-CNN $m"; done; ls -la missions
+          mkdir missions; gh run download 51992261553 -n m3ed-${{ matrix.n }} -D old
+          nrc-edge dataset out/grey --condition ${{ matrix.c }} --output base.nrc.jsonl --timestamps out/timestamps.txt --events /tmp/$F.h5 --lidar out/lidar --other-camera Colour=out/colour
+          python try/merge.py old/missions base.nrc.jsonl missions; ls -la missions
           mkdir keep; cp out/raw_*.png keep/ || true; for k in 000010 000100; do cp out/grey/$k.png keep/grey_$k.png; cp out/colour/$k.png keep/colour_$k.png; done
       - uses: actions/upload-artifact@v4
         if: '!cancelled()'
