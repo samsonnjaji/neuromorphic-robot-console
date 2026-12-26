@@ -172,7 +172,7 @@ private fun Figure(metric: Metric) {
     val unit = MaterialTheme.typography.bodySmall.merge(Figures).toSpanStyle().copy(color = colors.quiet)
     val text = buildAnnotatedString {
         append(metric.value ?: "\u2013")
-        if (metric.value != null && metric.unit.isNotEmpty()) withStyle(unit) { append(" ${metric.unit}") }
+        if (metric.value != null && metric.unit.isNotEmpty()) withStyle(unit) { append(" " + metric.unit.replace("/", "/$WORD_JOINER")) }
     }
     Text(text, style = MaterialTheme.typography.headlineSmall.merge(Figures))
 }
@@ -195,6 +195,9 @@ fun Ring(share: Float, modifier: Modifier, content: @Composable () -> Unit) {
 }
 
 const val NOT_REPORTED = "Not reported"
+
+/** Keeps a unit such as m/s on one line. */
+private const val WORD_JOINER = "\u2060"
 
 /** A label and its value on one ruled line. */
 @Composable

@@ -51,7 +51,7 @@ fun ConditionsScreen(state: ConsoleState, console: NrcConsole, wide: Boolean, op
     if (conditions < 2) {
         Panel("Record at least two conditions") {
             Text(
-                "Record the robot in clear conditions and again in fog, rain, low light or dust. " +
+                "Record the robot in clear conditions and again in rain, snow, fog, low light or dust. " +
                     "Then label each mission with its condition, and compare them here.",
                 Modifier.widthIn(max = 640.dp), style = MaterialTheme.typography.bodyMedium
             )
