@@ -93,6 +93,7 @@ def main() -> None:
     client = carla.Client(arguments.host, arguments.port)
     client.set_timeout(20)
     world = client.get_world()
+    client.set_timeout(120)  # A slow computer needs this long for the weather and the first car.
     weather = carla.WeatherParameters()
     for name, value in WEATHER[arguments.condition].items():
         setattr(weather, name, float(value))
