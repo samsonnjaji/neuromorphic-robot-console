@@ -161,6 +161,8 @@ def main() -> None:
     except KeyboardInterrupt:
         pass
     finally:
+        if actors:
+            actors[0].set_autopilot(False)  # It would steer a car that is gone, and CARLA would crash.
         for actor in reversed(actors):
             if hasattr(actor, "stop"):
                 actor.stop()
