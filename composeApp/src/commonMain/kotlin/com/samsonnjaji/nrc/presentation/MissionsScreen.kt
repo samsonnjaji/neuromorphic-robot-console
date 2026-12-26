@@ -16,6 +16,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -31,6 +32,7 @@ import com.samsonnjaji.nrc.app.NrcConsole
 import com.samsonnjaji.nrc.app.Player
 import com.samsonnjaji.nrc.app.fixed
 import com.samsonnjaji.nrc.app.formatDuration
+import com.samsonnjaji.nrc.app.formatTimestamp
 import com.samsonnjaji.nrc.domain.mission.MissionHeader
 import com.samsonnjaji.nrc.domain.robustness.EnvironmentScenario
 
@@ -41,6 +43,24 @@ fun MissionsScreen(state: ConsoleState, console: NrcConsole, wide: Boolean, show
 
     PageTitle("Missions", "Recordings stay on this device. Label each one with its conditions to compare them.", wide) {
         SecondaryButton("Import a file", console::importMission)
+    }
+
+    LaunchedEffect(state.settings.serverUrl) { console.refreshBlackBox() }
+    val onRobot = state.blackBox.filter { saved -> state.missions.none { it.id == saved.id } }
+    if (onRobot.isNotEmpty()) {
+        Panel("Saved by the robot", aside = "${onRobot.size}") {
+            Quiet("The robot kept the seconds around these alerts by itself. It deletes the oldest ones when new ones come.")
+            onRobot.forEach { recording ->
+                HorizontalDivider(color = colors.line)
+                Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(recording.name, style = MaterialTheme.typography.titleSmall)
+                        Quiet("${formatTimestamp(recording.createdAtUnixMs)}, ${formatDuration(recording.durationMs)} long")
+                    }
+                    SecondaryButton("Save here", { console.saveBlackBox(recording) })
+                }
+            }
+        }
     }
 
     state.player?.let { PlayerSummary(it, wide) }

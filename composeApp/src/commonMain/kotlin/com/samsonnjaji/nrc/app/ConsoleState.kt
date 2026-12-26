@@ -66,6 +66,8 @@ data class ConsoleState(
     val experiments: ExperimentsState = ExperimentsState(),
     val robots: RobotsState = RobotsState(),
     val nearby: NearbyState = NearbyState(),
+    /** Recordings the robot saved by itself around an alert, and still holds. */
+    val blackBox: List<MissionHeader> = emptyList(),
     val notice: String? = null
 ) {
     /** What the console shows: the replay while one is open, otherwise live telemetry. */

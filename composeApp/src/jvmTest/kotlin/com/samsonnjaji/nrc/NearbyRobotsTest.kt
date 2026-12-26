@@ -23,6 +23,7 @@ import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
@@ -72,12 +73,13 @@ class NearbyRobotsTest {
         // The program shares nothing until a robot has posted.
         assertEquals(emptyList(), console.await { it.nearby.items != null }.nearby.items)
 
+        val stopped = AtomicBoolean(false)
         val host = System.getenv("NRC_TEST_NEARBY_HOST") ?: "127.0.0.1"
         scope.launch(Dispatchers.IO) {
             val http = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).build()
             var step = 1
             while (isActive) {
-                val frame = fakeFrame(step++)
+                val frame = fakeFrame(step++).copy(emergencyStop = stopped.get())
                 val envelope = TelemetryEnvelope(robotId = "rover-01", sequence = frame.sequence, timestampUnixMs = frame.timestampMs, payload = frame)
                 val request = HttpRequest.newBuilder(URI("http://$host:8791/api/v1/robots/rover-01/telemetry"))
                     .header("Authorization", "Bearer $code")
@@ -100,6 +102,20 @@ class NearbyRobotsTest {
         val live = console.await { it.link == LinkStatus.LIVE && it.liveFrames.size > 20 }
         assertEquals(0, live.stats.rejected)
         assertEquals(87, live.liveFrames.last().batteryPercent)
+
+        if ("--black-box" in System.getenv("NRC_TEST_NEARBY_COMMAND")) {
+            stopped.set(true)
+            console.await { it.liveFrames.last().emergencyStop == true }
+            delay(500)
+            console.refreshBlackBox()
+            val saved = console.await { it.blackBox.isNotEmpty() }.blackBox.first()
+            assertEquals("Black box, emergency stop", saved.name)
+            console.saveBlackBox(saved)
+            console.await { state -> state.missions.any { it.id == saved.id } }
+            console.openMission(saved.id)
+            val replayed = console.await { it.player != null }.player!!.mission.recording.frames
+            assertEquals(false to true, replayed.first().telemetry.emergencyStop to replayed.last().telemetry.emergencyStop)
+        }
 
         console.returnToServer()
         assertEquals(home, console.state.value.settings)

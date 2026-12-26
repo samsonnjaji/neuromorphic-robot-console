@@ -10,11 +10,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -80,6 +82,19 @@ fun SettingsScreen(state: ConsoleState, console: NrcConsole, wide: Boolean) {
                     3
                 )
             }
+        }
+    }
+
+    if (console.canAlertInBackground) {
+        Section("Phone alerts", "Get a notification for a low battery, an emergency stop or a lost connection while you use other apps.", wide) {
+            Row(
+                Modifier.fillMaxWidth().widthIn(max = 560.dp).toggleable(state.settings.alertInBackground, role = Role.Switch, onValueChange = console::alertInBackground),
+                Arrangement.spacedBy(16.dp), Alignment.CenterVertically
+            ) {
+                Text("Alert me when NRC is not on screen", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                Switch(state.settings.alertInBackground, null)
+            }
+            Quiet("NRC stays connected and uses more battery. Closing NRC from the list of recent apps stops it.")
         }
     }
 

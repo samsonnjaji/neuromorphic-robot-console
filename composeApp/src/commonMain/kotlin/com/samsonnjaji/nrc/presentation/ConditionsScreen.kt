@@ -141,7 +141,7 @@ private fun ReportTable(rows: List<ConditionRow>) {
     Column(Modifier.padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Quiet("Condition", Modifier.weight(1.3f))
-            listOf("Missed", "False alarms", "Mistakes/min").forEach { Cell(it, quiet = true) }
+            listOf("Missed", "False alarms", "Per minute").forEach { Cell(it, quiet = true) }
             Quiet("Confident", Modifier.weight(1.7f))
             listOf("Per frame", "Inference").forEach { Cell(it, quiet = true) }
         }

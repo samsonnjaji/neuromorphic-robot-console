@@ -7,6 +7,7 @@ import com.samsonnjaji.nrc.api.model.ExperimentRecord
 import com.samsonnjaji.nrc.api.model.ExperimentRunRecord
 import com.samsonnjaji.nrc.api.model.RobotStatusRecord
 import com.samsonnjaji.nrc.api.model.TransitionExperimentRunRequest
+import com.samsonnjaji.nrc.domain.mission.MissionHeader
 import com.samsonnjaji.nrc.domain.robustness.ConditionReport
 import com.samsonnjaji.nrc.domain.robustness.ExperimentSourceType
 import com.samsonnjaji.nrc.domain.transport.TelemetryEnvelope
@@ -47,6 +48,11 @@ class NrcApiClient(baseUrl: String, private val token: String = "") {
     }
 
     suspend fun robots(): List<RobotStatusRecord> = call(HttpMethod.Get, "/robots")
+
+    /** What the robot saved by itself around its alerts. Only a robot on this network offers it. */
+    suspend fun blackBoxRecordings(): List<MissionHeader> = call(HttpMethod.Get, "/black-box")
+
+    suspend fun blackBoxRecording(id: String): String = send(HttpMethod.Get, "/black-box/${id.encodeURLPathPart()}")
 
     suspend fun experiments(): List<ExperimentRecord> = call(HttpMethod.Get, "/experiments")
 

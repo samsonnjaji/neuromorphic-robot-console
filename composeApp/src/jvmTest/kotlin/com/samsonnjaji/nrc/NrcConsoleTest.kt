@@ -174,6 +174,32 @@ class NrcConsoleTest {
     }
 
     @Test
+    fun aProblemReachesThePhoneOnlyWhenAskedFor() {
+        val watch = FakeBackgroundWatch()
+        val platform = FakePlatform().apply { backgroundWatch = watch }
+        console(platform, FakeRobot { step -> fakeFrame(step).copy(emergencyStop = step >= 10) }) { console ->
+            console.await { it.liveFrames.isNotEmpty() }
+            assertNull(watch.watching)
+            watch.allowed = false
+            console.alertInBackground(true)
+            assertContains(console.await { it.notice != null }.notice!!, "Allow notifications")
+            watch.allowed = true
+            console.alertInBackground(true)
+            console.await { it.settings.alertInBackground && it.liveFrames.last().emergencyStop == true }
+            assertEquals("rover-01", watch.watching)
+        }
+        // A new start watches at once, and reports the lasting stop a single time.
+        console(platform, FakeRobot { step -> fakeFrame(step).copy(emergencyStop = true) }) { console ->
+            watch.alerts.clear()
+            console.await { it.liveFrames.size > 10 }
+            assertEquals(listOf("rover-01: Emergency stop is on"), watch.alerts)
+            console.alertInBackground(false)
+            console.await { !it.settings.alertInBackground }
+            assertNull(watch.watching)
+        }
+    }
+
+    @Test
     fun nothingConnectsUntilAServerAndRobotAreChosen() {
         val platform = FakePlatform(AppSettings())
         console(platform) { console ->

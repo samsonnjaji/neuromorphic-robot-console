@@ -7,7 +7,9 @@ enum class AlertSeverity { CRITICAL, WARNING }
 data class TelemetryAlert(
     val severity: AlertSeverity,
     val title: String,
-    val detail: String
+    val detail: String,
+    /** Worth interrupting a person who is not looking at the app. */
+    val urgent: Boolean = severity == AlertSeverity.CRITICAL
 )
 
 /** Display thresholds for the operator. They are not safety limits and trigger no robot action. */
@@ -31,7 +33,7 @@ fun evaluateAlerts(
     if (battery != null && battery <= thresholds.batteryCriticalPercent) {
         add(TelemetryAlert(AlertSeverity.CRITICAL, "Battery critical", "$battery% left."))
     } else if (battery != null && battery <= thresholds.batteryWarningPercent) {
-        add(TelemetryAlert(AlertSeverity.WARNING, "Battery low", "$battery% left."))
+        add(TelemetryAlert(AlertSeverity.WARNING, "Battery low", "$battery% left.", urgent = true))
     }
     val latency = telemetry.inferenceLatencyMs
     if (latency != null && latency >= thresholds.latencyCriticalMs) {

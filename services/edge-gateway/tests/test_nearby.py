@@ -9,6 +9,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from nrc_edge_gateway.black_box import BlackBox
 from nrc_edge_gateway.nearby import PROBE, NearbyServer, pairing_code
 from nrc_edge_gateway.ros2_live import TelemetryPublisher
 
@@ -30,6 +31,22 @@ class NearbyTests(unittest.TestCase):
         connection.request(method, "/api/v1" + path, body, {"Authorization": f"Bearer {CODE}"} | headers)
         response = connection.getresponse()
         return response.status, json.loads(response.read())
+
+    def test_the_app_can_list_and_copy_black_box_recordings(self) -> None:
+        self.assertEqual((200, []), self.request("GET", "/black-box"), "a robot without a black box has none")
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.server.black_box = BlackBox(Path(folder.name))
+        body = {"robotId": "arm-01", "sequence": 1, "payload": snapshot(1) | {"emergencyStop": True}}
+        self.assertEqual(202, self.request("POST", "/robots/arm-01/telemetry", json.dumps(body).encode())[0])
+        status, (header,) = self.request("GET", "/black-box")
+        self.assertEqual((200, "arm-01"), (status, header["robotId"]))
+        connection = http.client.HTTPConnection("127.0.0.1", self.server.port, timeout=5)
+        self.addCleanup(connection.close)
+        connection.request("GET", f"/api/v1/black-box/{header['id']}", headers={"Authorization": f"Bearer {CODE}"})
+        self.assertEqual(header, json.loads(connection.getresponse().read().splitlines()[0]))
+        self.assertEqual(404, self.request("GET", "/black-box/..%2F..%2Fsecret")[0])
+        self.assertEqual(401, self.request("GET", "/black-box", Authorization="Bearer AAAA-AAAA")[0])
 
     def open_stream(self) -> socket.socket:
         client = socket.create_connection(("127.0.0.1", self.server.port), timeout=5)

@@ -13,6 +13,8 @@ data class AppSettings(
     val robotId: String = "",
     val accessToken: String = "",
     val theme: ThemeChoice = ThemeChoice.DARK,
+    /** Keep watching and send notifications while the app is not on screen. */
+    val alertInBackground: Boolean = false,
     /** The server to return to after watching a nearby robot. */
     val server: AppSettings? = null
 )

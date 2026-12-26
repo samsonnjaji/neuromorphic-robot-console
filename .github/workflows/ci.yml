@@ -108,7 +108,7 @@ jobs:
 
       - name: Run core, desktop and platform API tests
         env:
-          NRC_TEST_NEARBY_COMMAND: python -m nrc_edge_gateway nearby
+          NRC_TEST_NEARBY_COMMAND: python -m nrc_edge_gateway nearby --black-box /tmp/nrc-black-box
         run: ./gradlew :nrc-core:jvmTest :composeApp:jvmTest :composeApp:compileKotlinJvm :platform-api:test
 
       - name: Keep the drawn screens for review

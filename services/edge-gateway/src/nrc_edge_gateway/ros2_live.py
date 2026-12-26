@@ -379,8 +379,10 @@ def _load_message_types(sources: Iterable[str]) -> dict[str, Any]:
     return types
 
 
-def run_live(options: Ros2LiveOptions, publisher: Any) -> None:
-    """Streams to a TelemetryPublisher or NearbyServer until interrupted. Raises PermissionError when the server refuses the token."""
+def run_live(options: Ros2LiveOptions, publisher: Any, observe: Callable[[dict[str, Any]], None] = lambda _: None) -> None:
+    """Streams to a TelemetryPublisher or NearbyServer until interrupted; `observe` sees every snapshot, also while offline.
+
+    Raises PermissionError when the server refuses the token."""
     validate_live_options(options)
     types = _load_message_types(options.topics)
     import rclpy
@@ -452,6 +454,7 @@ def run_live(options: Ros2LiveOptions, publisher: Any) -> None:
             if waiting:
                 LOG.info("topics are delivering messages")
                 waiting = False
+            observe(payload)
             try:
                 publisher.publish(payload)
                 if failing:

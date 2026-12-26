@@ -93,7 +93,7 @@ fun ConsoleShell(state: ConsoleState, console: NrcConsole, startScreen: Screen =
                 Column(Modifier.weight(1f).fillMaxHeight()) {
                     StatusBar(state, console, screen, wide) { screen = Screen.SETTINGS }
                     state.player?.let { ReplayBar(it, state.twoEyes, console, wide) }
-                    if (state.player == null) state.recording?.let {
+                    if (state.player == null && screen == Screen.LIVE) state.recording?.let {
                         BarSurface(wide) { FieldTest(it.marks, it.marks.isNotEmpty(), state.twoEyes, console, "Watch the robot. Tap when it gets something wrong.") }
                     }
                     // Each screen keeps its own scroll position from the top.
@@ -286,10 +286,10 @@ private fun FieldTest(marks: List<FieldMark>, canUndo: Boolean, twoEyes: Boolean
         )
         if (canUndo) TextButton(console::undoMark) { Text("Undo") }
     }
-    if (twoEyes) Quiet("Normal camera")
+    if (twoEyes) Quiet("Normal camera", Modifier.padding(bottom = 6.dp))
     MistakeButtons { console.markMistake(it) }
     if (twoEyes) {
-        Quiet("Event camera", Modifier.padding(top = 8.dp))
+        Quiet("Event camera", Modifier.padding(top = 10.dp, bottom = 6.dp))
         MistakeButtons { console.markMistake(it, eventCamera = true) }
     }
 }

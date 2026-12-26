@@ -10,6 +10,8 @@ import com.samsonnjaji.nrc.data.telemetry.ApiTelemetrySource
 import com.samsonnjaji.nrc.data.telemetry.NrcTelemetrySource
 import com.samsonnjaji.nrc.data.telemetry.StreamStats
 import com.samsonnjaji.nrc.data.transport.TelemetryConnectionState
+import com.samsonnjaji.nrc.domain.health.AlertWatch
+import com.samsonnjaji.nrc.domain.health.TelemetryAlert
 import com.samsonnjaji.nrc.domain.mission.FieldMark
 import com.samsonnjaji.nrc.domain.mission.LoadedMission
 import com.samsonnjaji.nrc.domain.mission.MissionFile
@@ -73,6 +75,7 @@ class NrcConsole(
             val settings = saved ?: platform.initialSettings
             _state.update { it.copy(settings = settings) }
             connect(settings)
+            watchInBackground(settings)
             refreshMissions()
         }
     }
@@ -87,10 +90,23 @@ class NrcConsole(
         attempt("Settings could not be saved") {
             platform.store.write(SETTINGS_FILE, json.encodeToString(settings))
         }
-        if (settings.copy(theme = previous.theme) != previous) {
+        if (settings.copy(theme = previous.theme, alertInBackground = previous.alertInBackground) != previous) {
             stopRecording()
             connect(settings)
         }
+        watchInBackground(settings)
+    }
+
+    val canAlertInBackground: Boolean get() = platform.backgroundWatch != null
+
+    fun alertInBackground(on: Boolean) = attempt("Background alerts could not be turned on") {
+        if (on && platform.backgroundWatch?.allow() != true) return@attempt notify("Allow notifications for NRC in the phone's settings first.")
+        applySettings(_state.value.settings.copy(alertInBackground = on))
+    }
+
+    private fun watchInBackground(settings: AppSettings) {
+        val background = platform.backgroundWatch ?: return
+        if (settings.alertInBackground && source != null) background.start(settings.robotId) else background.stop()
     }
 
     private fun connect(settings: AppSettings) {
@@ -112,14 +128,19 @@ class NrcConsole(
                     next == null -> LinkStatus.NO_ROBOT
                     else -> LinkStatus.CONNECTING
                 },
-                experiments = ExperimentsState(), robots = RobotsState()
+                experiments = ExperimentsState(), robots = RobotsState(), blackBox = emptyList()
             )
         }
         if (client != null && next == null) refreshRobots()
         if (next == null) return
         sourceJob = scope.launch {
-            var lastFrame = TimeSource.Monotonic.markNow()
+            val started = TimeSource.Monotonic.markNow()
+            var lastFrame = started
             var framesThisConnection = 0
+            val watch = AlertWatch()
+            fun tell(alert: TelemetryAlert) {
+                if (_state.value.settings.alertInBackground) platform.backgroundWatch?.alert("${settings.robotId}: ${alert.title}", alert.detail)
+            }
             next.start(this)
             launch {
                 next.telemetry.collect { snapshot ->
@@ -127,6 +148,7 @@ class NrcConsole(
                     lastFrame = TimeSource.Monotonic.markNow()
                     framesThisConnection += 1
                     onLiveFrame(snapshot)
+                    watch.started(snapshot, started.elapsedNow().inWholeMilliseconds).forEach(::tell)
                 }
             }
             launch { next.connection.collect { if (it != TelemetryConnectionState.CONNECTED) framesThisConnection = 0 } }
@@ -134,6 +156,7 @@ class NrcConsole(
                 while (isActive) {
                     val status = linkStatus(next.connection.value, framesThisConnection, lastFrame.elapsedNow().inWholeMilliseconds)
                     _state.update { it.copy(link = status, linkError = next.error.value, stats = next.stats.value) }
+                    watch.connection(status == LinkStatus.LIVE, started.elapsedNow().inWholeMilliseconds)?.let(::tell)
                     delay(250)
                 }
             }
@@ -217,7 +240,7 @@ class NrcConsole(
     /** Leaves the nearby robot for the server that was used before. */
     fun returnToServer() {
         val current = _state.value.settings
-        current.server?.let { applySettings(it.copy(theme = current.theme)) }
+        current.server?.let { applySettings(it.copy(theme = current.theme, alertInBackground = current.alertInBackground)) }
     }
 
     // endregion
@@ -267,6 +290,26 @@ class NrcConsole(
         )
         saveMission(header, loaded.recording)
         notify("${header.name} imported.")
+    }
+
+    /** A server does not offer these, so any failure means there are none. */
+    fun refreshBlackBox() {
+        val client = api ?: return
+        scope.launch {
+            val saved = remote(client) { client.blackBoxRecordings() }.getOrDefault(emptyList())
+            if (api === client) _state.update { it.copy(blackBox = saved) }
+        }
+    }
+
+    /** Copies one from the robot into this device's missions. */
+    fun saveBlackBox(recording: MissionHeader) = attempt("The recording could not be copied") {
+        val client = api ?: return@attempt
+        val text = remote(client) { client.blackBoxRecording(recording.id) }.getOrThrow()
+        val loaded = withContext(Dispatchers.Default) { MissionFile.decode(text) }
+        // The ID becomes a file name, so it is not taken from the network unchecked.
+        if (!BLACK_BOX_ID.matches(loaded.header.id)) throw MissionFormatException("The robot sent an unusable name.")
+        saveMission(loaded.header, loaded.recording)
+        notify("${loaded.header.name} saved on this device.")
     }
 
     private suspend fun saveMission(header: MissionHeader, recording: MissionRecording) {
@@ -506,6 +549,7 @@ class NrcConsole(
 
     private companion object {
         const val SETTINGS_FILE = "settings.json"
+        val BLACK_BOX_ID = Regex("bb-[0-9a-f]{1,16}-[0-9a-f]{4}")
         const val MISSION_SUFFIX = ".nrc.jsonl"
         val json = Json { ignoreUnknownKeys = true }
         val prettyJson = Json { prettyPrint = true; encodeDefaults = true }

@@ -47,7 +47,7 @@ class ScreenRenderTest {
     fun everyScreenDrawsAtEverySize() = runBlocking {
         val output = File("build/screenshots").apply { mkdirs() }
         val scope = CoroutineScope(Dispatchers.Default.limitedParallelism(1))
-        val console = NrcConsole(scope, FakePlatform()) { _, _ -> FakeRobot() }
+        val console = NrcConsole(scope, FakePlatform().apply { backgroundWatch = FakeBackgroundWatch() }) { _, _ -> FakeRobot() }
         console.start()
         withTimeout(20_000) {
             console.state.first { it.liveFrames.size >= 100 }
@@ -93,14 +93,15 @@ class ScreenRenderTest {
         )
         val nearby = listOf(NearbyRobot("rover-01", "raspberrypi", "http://192.168.1.7:8791"), NearbyRobot("arm-02", "lab-pc", "http://192.168.1.9:8791"))
         val states = mapOf(
-            "" to frozen, "replay-" to replaying, "recording-" to recording, "eyes-" to eyes, "sparse-" to sparse, "new-" to fresh, "choose-" to choosing,
+            "" to frozen, "replay-" to replaying, "recording-" to recording, "eyes-" to eyes, "saved-" to frozen.copy(blackBox = frozen.missions.map { it.copy(id = "bb-${it.id}", name = "Black box, emergency stop", durationMs = 40_000) }), "sparse-" to sparse, "new-" to fresh, "choose-" to choosing,
             "nobody-" to fresh.copy(nearby = NearbyState(items = emptyList())),
             "pair-" to fresh.copy(nearby = NearbyState(items = nearby.take(1), error = "That is not the code of rover-01. Check it on the robot.")),
             "several-" to fresh.copy(nearby = NearbyState(items = nearby))
         )
 
         for ((sizeName, size) in sizes) for (theme in listOf(ThemeChoice.DARK, ThemeChoice.LIGHT)) for (screen in Screen.entries) for ((stateName, state) in states) {
-            if (stateName.isNotEmpty() && (screen != Screen.LIVE && screen != Screen.CONDITIONS)) continue
+            if (stateName == "saved-") { if (screen != Screen.MISSIONS) continue }
+            else if (stateName.isNotEmpty() && screen != Screen.LIVE && screen != Screen.CONDITIONS) continue
             val scene = ImageComposeScene(size.first, size.second, Density(1f, if (sizeName == "largetext") 1.6f else 1f)) {
                 NrcTheme(theme) { ConsoleShell(state, console, screen) }
             }

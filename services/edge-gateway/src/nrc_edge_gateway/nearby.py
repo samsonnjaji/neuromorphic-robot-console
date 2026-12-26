@@ -23,6 +23,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import unquote
 
+from .black_box import BlackBox
 from .ros2_live import envelope_for
 
 LOG = logging.getLogger("nrc-edge")
@@ -60,11 +61,12 @@ def pairing_code(path: Path = CODE_FILE) -> str:
 class NearbyServer:
     """Holds the newest snapshot of each robot. Also stands in for TelemetryPublisher when `robot_id` is set."""
 
-    def __init__(self, code: str, robot_id: str | None = None, host: str = "", port: int = PORT) -> None:
+    def __init__(self, code: str, robot_id: str | None = None, host: str = "", port: int = PORT, black_box: BlackBox | None = None) -> None:
         if robot_id is not None and not ROBOT_ID.fullmatch(robot_id):
             raise ValueError("a robot ID uses letters, numbers, dots, dashes and underscores")
         self.code = plain_code(code)
         self._robot_id = robot_id
+        self.black_box = black_box
         self._changed = threading.Condition()
         self._robots: dict[str, tuple[int, dict[str, Any]]] = {}
         self._http = _HttpServer((host, port), _Handler)
@@ -161,6 +163,16 @@ class _Handler(BaseHTTPRequestHandler):
             self._answer(200, self.server.nearby.robots())
         elif stream and self.headers.get("Sec-WebSocket-Key"):
             self._stream(unquote(stream[1]))
+        elif self.path == "/api/v1/black-box":
+            box = self.server.nearby.black_box
+            self._answer(200, box.recordings() if box else [])
+        elif self.path.startswith("/api/v1/black-box/"):
+            box = self.server.nearby.black_box
+            recording = box.read(self.path.rsplit("/", 1)[1]) if box else None
+            if recording is None:
+                self._refuse(404, "not_found", "The robot no longer has this recording.")
+            else:
+                self._send(200, "application/x-ndjson", recording)
         else:
             self._refuse(404, "not_found", "A robot on this network offers live data only. Connect a server for the rest.")
 
@@ -183,6 +195,8 @@ class _Handler(BaseHTTPRequestHandler):
             if not valid:
                 raise ValueError("the robot ID, sequence or payload is not usable")
             self.server.nearby.accept(envelope)
+            if self.server.nearby.black_box:
+                self.server.nearby.black_box.add(robot_id, envelope["payload"])
         except (ValueError, KeyError, TypeError) as failure:
             return self._refuse(400, "invalid_telemetry", f"Telemetry rejected: {failure}", keep=True)
         self._answer(202, {"accepted": True})
@@ -206,9 +220,11 @@ class _Handler(BaseHTTPRequestHandler):
         self._answer(status, {"code": code, "message": message})
 
     def _answer(self, status: int, content: Any) -> None:
-        body = json.dumps(content).encode()
+        self._send(status, "application/json", json.dumps(content).encode())
+
+    def _send(self, status: int, kind: str, body: bytes) -> None:
         self.send_response(status)
-        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Type", kind)
         self.send_header("Content-Length", str(len(body)))
         if self.close_connection:
             self.send_header("Connection", "close")
