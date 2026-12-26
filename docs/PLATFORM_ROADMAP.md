@@ -30,7 +30,7 @@ Watching a ROS 2 robot from a phone is no longer special; several apps do it ([c
 - [x] Run the comparison on real DSEC drives, and drive in CARLA ([what was tested](DATASETS.md#what-was-tested)).
 - [ ] Count mistakes against real DSEC labels, try K-Radar's pictures and radar, and run CARLA at normal speed.
 - [x] A label for snow, radar point clouds, and left, right and rear cameras.
-- [x] The event camera drawn as Metavision draws it, and the whole scan of a 3D LiDAR.
+- [x] The event camera drawn as Metavision draws it, and the scan of a 3D LiDAR.
 
 **Done when:** a team finds a mistake in the field, fixes its model, and shows with NRC that the fix works.
 

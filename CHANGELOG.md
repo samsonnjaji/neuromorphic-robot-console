@@ -7,7 +7,7 @@ Update the server before the robots. An older server refuses the new event pictu
 ### Added
 
 - **The event camera looks like an event camera.** NRC draws every event of the last 33 ms the way Metavision's frame generator does, white for brighter and blue for darker. Before, it showed 200 loose dots.
-- **The whole scan of a 3D LiDAR**, seen from above and coloured by height, with `--lidar-cloud-topic`.
+- **A 3D LiDAR shows its scan**, up to 8,000 points, seen from above and coloured by height, with `--lidar-cloud-topic`.
 - `nrc-edge dataset` reads LiDAR scans with `--lidar`, and the event camera files of M3ED.
 
 ## 1.4.0

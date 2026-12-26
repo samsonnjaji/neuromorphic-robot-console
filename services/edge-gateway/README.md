@@ -35,7 +35,7 @@ Name only the topics the robot has. Each option expects one message type:
 | `--camera-info-topic` | `sensor_msgs/CameraInfo` | Adds the direction of each detection |
 | `--events-topic` | `event_camera_msgs/EventPacket` | Event camera picture, twice a second, and event rate |
 | `--event-detections-topic` | `vision_msgs/Detection2DArray` | Detections of the event camera |
-| `--lidar-cloud-topic` | `sensor_msgs/PointCloud2` | The whole scan of a 3D LiDAR, twice a second |
+| `--lidar-cloud-topic` | `sensor_msgs/PointCloud2` | The scan of a 3D LiDAR, up to 8,000 points, twice a second |
 | `--radar-topic` | `radar_msgs/RadarScan` | Radar points and their speed |
 | `--radar-cloud-topic` | `sensor_msgs/PointCloud2` | The same, for a radar that sends a point cloud |
 | `--inference-latency-ms-topic` | `std_msgs/Float32` | Model inference time in milliseconds |
