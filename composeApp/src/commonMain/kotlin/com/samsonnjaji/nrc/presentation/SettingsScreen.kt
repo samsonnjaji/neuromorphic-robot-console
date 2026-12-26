@@ -17,6 +17,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -92,7 +93,7 @@ fun SettingsScreen(state: ConsoleState, console: NrcConsole, wide: Boolean) {
                 Arrangement.spacedBy(16.dp), Alignment.CenterVertically
             ) {
                 Text("Alert me when NRC is not on screen", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-                Switch(state.settings.alertInBackground, null)
+                Switch(state.settings.alertInBackground, null, colors = SwitchDefaults.colors(checkedTrackColor = colors.accent, checkedThumbColor = colors.onAccent))
             }
             Quiet("NRC stays connected and uses more battery. Closing NRC from the list of recent apps stops it.")
         }
