@@ -11,7 +11,8 @@ dependencies = ["mcap==1.6.0", "segno>=1.6"]
 
 [project.optional-dependencies]
 camera = ["pillow>=10"]
-test = ["jsonschema==4.23.0", "pillow>=10"]
+dataset = ["pillow>=10", "numpy", "h5py", "hdf5plugin"]
+test = ["jsonschema==4.23.0", "nrc-edge-gateway[dataset]"]
 
 [project.scripts]
 nrc-edge = "nrc_edge_gateway.cli:main"

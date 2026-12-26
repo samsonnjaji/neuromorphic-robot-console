@@ -478,7 +478,7 @@ class NrcConsole(
             try {
                 val now = Clock.System.now().toEpochMilliseconds()
                 val report = withContext(Dispatchers.Default) {
-                    measureMissions("NRC-${newId(now)}", now, state.settings.robotId, missions, confidenceThreshold) { loadMission(it.id) }
+                    measureMissions("NRC-${newId(now)}", now, missions.first().robotId, missions, confidenceThreshold) { loadMission(it.id) }
                 }
                 _state.update { it.copy(report = report) }
             } finally {
@@ -486,6 +486,8 @@ class NrcConsole(
             }
         }
     }
+
+    fun compareRobot(robotId: String) = _state.update { it.copy(chosenComparison = robotId, report = null) }
 
     fun clearReport() = _state.update { it.copy(report = null) }
 

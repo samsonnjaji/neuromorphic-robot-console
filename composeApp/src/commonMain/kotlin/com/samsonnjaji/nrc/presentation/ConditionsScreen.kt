@@ -1,5 +1,6 @@
 package com.samsonnjaji.nrc.presentation
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -76,6 +78,9 @@ private fun SetupPanel(
 ) {
     val missions = state.comparableMissions
     Panel("Labelled missions", modifier, aside = "${missions.size}") {
+        if (state.comparableRobots.size > 1) Row(Modifier.horizontalScroll(rememberScrollState())) {
+            SegmentedChoice(state.comparableRobots, state.comparedRobot, { it?.let(console::compareRobot) }) { it.orEmpty() }
+        }
         Column {
             EnvironmentScenario.entries.forEach { condition ->
                 val matching = missions.filter { it.condition == condition }

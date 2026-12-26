@@ -74,6 +74,17 @@ class SnapshotTests(unittest.TestCase):
         nearest = min(points, key=lambda point: point["distanceMeters"])
         self.assertEqual({"angleRadians": 5.03, "distanceMeters": 0.4}, nearest)
 
+    def test_radar_keeps_the_strongest_returns(self) -> None:
+        returns = [Msg(range=5.0, azimuth=0.1, doppler_velocity=0.0, amplitude=1.0)] * 300
+        returns[250] = Msg(range=12.3456, azimuth=-0.5, doppler_velocity=-3.111, amplitude=9.0)
+        returns[251] = Msg(range=math.nan, azimuth=0.0, doppler_velocity=0.0, amplitude=8.0)
+        returns[252] = Msg(range=7.0, azimuth=0.0, doppler_velocity=math.nan, amplitude=7.0)
+        self.snapshot.update("radar", Msg(returns=returns))
+        points = self.payload()["radar"]
+        self.assertEqual(199, len(points))
+        self.assertEqual({"angleRadians": -0.5, "distanceMeters": 12.346, "speedMps": -3.11}, points[0])
+        self.assertEqual({"angleRadians": 0.0, "distanceMeters": 7.0}, points[1])
+
     def test_odometry_heading_and_unmeasured_battery(self) -> None:
         quarter_turn = Msg(x=0.0, y=0.0, z=math.sin(math.pi / 4), w=math.cos(math.pi / 4))
         self.snapshot.update(

@@ -13,6 +13,7 @@ from typing import Sequence
 
 from .api_client import NrcApiClient, NrcApiError
 from .black_box import BlackBox
+from .dataset import DatasetOptions, convert
 from .identity import load_identity, pairing_link, print_qr
 from .ingest import NrcMcapIngestor
 from .mcap_inspector import McapInspector, McapValidationError
@@ -65,7 +66,7 @@ def _add_ingest_options(command: argparse.ArgumentParser) -> None:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="nrc-edge",
-        description="Stream a ROS 2 robot to NRC, or capture and ingest its recordings. Always read-only.",
+        description="Stream a robot to NRC, capture and ingest recordings, or convert datasets. Always read-only.",
     )
     commands = parser.add_subparsers(dest="command", required=True)
 
@@ -148,6 +149,20 @@ def build_parser() -> argparse.ArgumentParser:
         "nearby",
         help="share robots without ROS 2 with NRC apps on the same network; your program posts their telemetry here",
     )
+    dataset_command = commands.add_parser(
+        "dataset", help="turn recorded pictures, such as a DSEC, ACDC or K-Radar sequence, into a mission for the app"
+    )
+    dataset_command.add_argument("folder", type=Path, help="the pictures of one camera of one sequence, in order of their names")
+    dataset_command.add_argument("--condition", required=True, choices=SCENARIOS, help="the weather or light of the sequence")
+    dataset_command.add_argument("--output", type=Path, required=True, help="new mission file, for example fog.nrc.jsonl")
+    dataset_command.add_argument("--name", help="mission name in the app (default: the folder and the condition)")
+    dataset_command.add_argument("--pictures-per-second", type=float, default=10.0, help="when there is no --timestamps file (default 10)")
+    dataset_command.add_argument("--timestamps", type=Path, help="one time in microseconds for each picture")
+    dataset_command.add_argument("--events", type=Path, help="event camera file in DSEC format (.h5)")
+    dataset_command.add_argument("--detections", type=Path, help="results of the tested model in COCO format (.json)")
+    dataset_command.add_argument("--labels", type=Path, help="the dataset's correct answers: COCO (.json) or DSEC tracks (.npy)")
+    dataset_command.add_argument("--model", help="name and version of the tested model")
+    dataset_command.add_argument("--confidence", type=float, default=0.5, help="ignore results below this score (default 0.5)")
     for command in (live_command, nearby_command):
         command.add_argument(
             "--black-box",
@@ -204,6 +219,20 @@ def _run_live(arguments: argparse.Namespace) -> int:
         run_live(options, publisher, lambda payload: black_box.add(arguments.robot_id, payload))
     finally:
         black_box.close()
+    return 0
+
+
+def _convert_dataset(arguments: argparse.Namespace) -> int:
+    name = arguments.name or f"{arguments.folder.name}, {arguments.condition.lower().replace('_', ' ')}"
+    header = convert(
+        DatasetOptions(
+            folder=arguments.folder, output=arguments.output, condition=arguments.condition, name=name,
+            pictures_per_second=arguments.pictures_per_second, timestamps=arguments.timestamps, events=arguments.events,
+            detections=arguments.detections, labels=arguments.labels, model=arguments.model, confidence=arguments.confidence,
+        )
+    )  # fmt: skip
+    found = f", {len(header['marks'])} mistakes" if "marks" in header else ""
+    print(f"Saved {arguments.output}: {header['frameCount']} pictures{found}. Open it in the NRC app with Missions, Import a file.")
     return 0
 
 
@@ -291,6 +320,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         if arguments.command == "nearby":
             return _run_nearby(arguments)
 
+        if arguments.command == "dataset":
+            return _convert_dataset(arguments)
+
         if arguments.command == "ros2-capture":
             return _capture_ros2(arguments)
 
@@ -318,6 +350,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         NrcApiError,
         Ros2CaptureError,
         Ros2LiveError,
+        ImportError,
+        KeyError,
         OSError,
         ValueError,
     ) as failure:

@@ -73,7 +73,9 @@ data class ConditionReport(
     /** The models named on the missions; empty when none was named. */
     val models: List<String> = emptyList(),
     /** Null until missions name two models. */
-    val comparison: ModelComparison? = null
+    val comparison: ModelComparison? = null,
+    /** Missions whose mistakes were counted against a dataset's labels instead of by a person. */
+    val labelCheckedMissionCount: Int = 0
 ) {
     val hasTwoEyes: Boolean get() = rows.any { it.eventCamera != null }
 
@@ -115,6 +117,7 @@ inline fun measureMissions(
     return ConditionReport(
         id = id, createdAtUnixMs = createdAtUnixMs, robotId = robotId, confidenceThreshold = confidenceThreshold,
         missionNames = missions.map { it.name }, rows = rows, models = models,
+        labelCheckedMissionCount = missions.count { it.checkedWithLabels && it.condition != null },
         comparison = if (models.size < 2) null else ModelComparison(models[models.size - 2], models.last(), changes)
     )
 }

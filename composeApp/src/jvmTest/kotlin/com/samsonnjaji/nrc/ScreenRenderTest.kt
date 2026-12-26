@@ -16,6 +16,7 @@ import com.samsonnjaji.nrc.data.platform.ThemeChoice
 import com.samsonnjaji.nrc.domain.mission.FieldMark
 import com.samsonnjaji.nrc.domain.mission.MistakeKind
 import com.samsonnjaji.nrc.domain.model.Detection
+import com.samsonnjaji.nrc.domain.model.RadarPoint
 import com.samsonnjaji.nrc.domain.model.RobotTelemetry
 import com.samsonnjaji.nrc.domain.robustness.EnvironmentScenario
 import com.samsonnjaji.nrc.domain.robustness.EventCameraRow
@@ -82,7 +83,8 @@ class ScreenRenderTest {
             Base64.encode(makeImageSnapshot().encodeToData(EncodedImageFormat.JPEG)!!.bytes)
         }
         val eyes = recording.copy(liveFrames = recording.liveFrames.mapIndexed { i, frame ->
-            frame.copy(cameraJpeg = picture.takeIf { i % 5 == 0 }, eventDetections = listOf(Detection("Cone", 0.93f)))
+            frame.copy(cameraJpeg = picture.takeIf { i % 5 == 0 }, eventDetections = listOf(Detection("Cone", 0.93f)),
+                radar = listOf(RadarPoint(0.2f, 9f, -1.4f), RadarPoint(-0.4f, 14f, 0f), RadarPoint(-0.7f, 6f, 2f)))
         }, report = recording.report?.let { report ->
             val rows = report.rows.map { it.copy(checkedMissionCount = 1, checkedDurationMs = 60_000, missed = 4, falseAlarms = 1, eventCamera = EventCameraRow(80, 1f, 1, 1, 2f)) }
             report.copy(rows = rows, models = listOf("yolo 1", "yolo 2"), comparison = ModelComparison("yolo 1", "yolo 2", rows.map { ModelChange(it, it.copy(missed = 1)) }))

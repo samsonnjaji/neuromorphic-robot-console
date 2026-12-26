@@ -36,6 +36,8 @@ data class MissionHeader(
     val condition: EnvironmentScenario? = null,
     /** Null until a person has checked the mission. Empty means checked, and no mistake was seen. */
     val marks: List<FieldMark>? = null,
+    /** The marks come from comparing the detections with a dataset's labels, not from a person. */
+    val checkedWithLabels: Boolean = false,
     /** The perception model that ran on the robot, as the operator names it. */
     val model: String? = null
 )

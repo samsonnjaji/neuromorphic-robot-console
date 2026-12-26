@@ -27,6 +27,7 @@ STALE_AFTER_SECONDS = 2.0
 BATTERY_STALE_AFTER_SECONDS = 30.0
 MAX_LIDAR_POINTS = 180
 MAX_EVENTS = 200
+MAX_RADAR_POINTS = 200
 # Two small pictures a second are enough to see what the robot sees, and fit through a phone connection.
 CAMERA_INTERVAL_SECONDS = 0.5
 CAMERA_SIZE = (480, 360)
@@ -35,6 +36,7 @@ CAMERA_QUALITY = 60
 # option name -> (ROS message type, what it feeds)
 TOPICS = {
     "scan": ("sensor_msgs/msg/LaserScan", "LiDAR returns"),
+    "radar": ("radar_msgs/msg/RadarScan", "radar returns with their speed"),
     "odom": ("nav_msgs/msg/Odometry", "position, heading and speed"),
     "imu": ("sensor_msgs/msg/Imu", "acceleration and turn rate"),
     "battery": ("sensor_msgs/msg/BatteryState", "battery charge"),
@@ -125,6 +127,7 @@ class TelemetrySnapshot:
             "eventRateHz": event_rate if "events" in fresh else None,
             "imu": imu.get("reading"),
             "lidar": fresh.get("scan"),
+            "radar": fresh.get("radar"),
             "events": fresh["events"]["samples"] if "events" in fresh else None,
             "snnLayers": fresh.get("snn"),
             "detections": self._detections(fresh, "detections"),
@@ -170,6 +173,18 @@ class TelemetrySnapshot:
             if nearest is not None:
                 angle = message.angle_min + nearest[1] * message.angle_increment + self._scan_yaw
                 points.append({"angleRadians": round(angle, 4), "distanceMeters": round(nearest[0], 3)})
+        return points
+
+    @staticmethod
+    def _from_radar(message: Any) -> list[dict[str, float]]:
+        # The strongest returns matter most when there are too many to send.
+        strongest = sorted(message.returns, key=lambda point: -point.amplitude)[:MAX_RADAR_POINTS]
+        points = []
+        for point in strongest:
+            distance, angle, speed = _finite(point.range, 3), _finite(point.azimuth), _finite(point.doppler_velocity, 2)
+            if distance is None or angle is None or distance < 0:
+                continue
+            points.append({"angleRadians": angle, "distanceMeters": distance} | ({} if speed is None else {"speedMps": speed}))
         return points
 
     @staticmethod

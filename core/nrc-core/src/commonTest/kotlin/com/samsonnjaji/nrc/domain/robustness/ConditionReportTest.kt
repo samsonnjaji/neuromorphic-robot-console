@@ -90,7 +90,7 @@ class ConditionReportTest {
         val page = report(fog).copy(missionNames = listOf("<script>alert(1)</script>"), robotId = "rover & co").toHtml("today")
         assertContains(page, "rover &amp; co makes 1.0 mistakes per minute in fog.")
         assertContains(page, "Not recorded: clear, heavy rain, low light, dust / smoke.")
-        assertContains(page, "Fog: a person checked 1 of 2 missions for mistakes.")
+        assertContains(page, "Fog: only 1 of 2 missions were checked for mistakes.")
         assertContains(page, "The perception model was not named.")
         assertContains(page, "&lt;script&gt;")
         assertEquals(false, "<script" in page)

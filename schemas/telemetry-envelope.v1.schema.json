@@ -197,6 +197,30 @@
             }
           }
         },
+        "radar": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "angleRadians",
+              "distanceMeters"
+            ],
+            "properties": {
+              "angleRadians": {
+                "type": "number"
+              },
+              "distanceMeters": {
+                "type": "number",
+                "minimum": 0
+              },
+              "speedMps": {
+                "type": "number",
+                "description": "Speed along the line of sight. Negative comes closer."
+              }
+            }
+          }
+        },
         "events": {
           "type": "array",
           "description": "Bounded event samples for live visualisation; bulk event recordings must use recording upload.",

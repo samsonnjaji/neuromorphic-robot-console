@@ -84,15 +84,16 @@ fun RangeScope(frames: List<RobotTelemetry>, modifier: Modifier = Modifier) {
     val nearest = latest?.lidar?.minOfOrNull { it.distanceMeters }
     val measurer = rememberTextMeasurer()
     val ringLabel = MaterialTheme.typography.labelSmall.copy(color = c.quiet)
-    val description = "LiDAR scan: " + (nearest?.let { "nearest return ${it.fixedMeters()} away" } ?: "no returns")
+    val description = "LiDAR scan: " + (nearest?.let { "nearest return ${it.fixedMeters()} away" } ?: "no returns") +
+        (latest?.radar?.minOfOrNull { it.distanceMeters }?.let { ". Radar: nearest return ${it.fixedMeters()} away" } ?: "")
     Canvas(
         modifier.fillMaxWidth().aspectRatio(1f).clipToBounds()
             .semantics { contentDescription = description }
     ) {
         if (latest == null) return@Canvas
-        val range = (latest.lidar.maxOfOrNull { it.distanceMeters } ?: 4f).coerceIn(2f, 30f) * 1.05f
+        val range = ((latest.lidar.map { it.distanceMeters } + latest.radar.map { it.distanceMeters }).maxOrNull() ?: 4f).coerceIn(2f, if (latest.radar.isEmpty()) 30f else 120f) * 1.05f
         val scale = size.minDimension / 2f / range
-        val ringStep = listOf(1, 2, 5, 10).first { range / it <= 5f }
+        val ringStep = listOf(1, 2, 5, 10, 20, 50).first { range / it <= 5f }
         var ring = ringStep
         while (ring < range) {
             drawCircle(c.quiet.copy(alpha = 0.35f), ring * scale, center, style = Stroke(1.dp.toPx()))
@@ -113,6 +114,13 @@ fun RangeScope(frames: List<RobotTelemetry>, modifier: Modifier = Modifier) {
         }
         outline.close()
         drawPath(outline, c.ink.copy(alpha = 0.08f))
+
+        val block = 7.dp.toPx()
+        latest.radar.forEach { point ->
+            val at = Offset(center.x - sin(point.angleRadians) * point.distanceMeters * scale, center.y - cos(point.angleRadians) * point.distanceMeters * scale)
+            val closer = (point.speedMps ?: 0f) < -0.1f
+            drawRect(if (closer) c.on else c.off, Offset(at.x - block / 2, at.y - block / 2), Size(block, block))
+        }
 
         val x = latest.xMeters
         val y = latest.yMeters

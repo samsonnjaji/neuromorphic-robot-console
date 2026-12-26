@@ -240,12 +240,19 @@ private fun bearing(degrees: Int): String = when {
     else -> "straight ahead"
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun RangePanel(frames: List<RobotTelemetry>, latest: RobotTelemetry, modifier: Modifier = Modifier) {
     val hasPath = latest.xMeters != null && latest.yMeters != null && latest.headingRadians != null
-    Panel("LiDAR and path", modifier, aside = if (latest.lidar.isEmpty()) null else "${latest.lidar.size} returns", instrument = true) {
-        if (latest.lidar.isEmpty() && !hasPath) return@Panel Quiet("This robot does not report LiDAR or odometry.")
+    Panel(if (latest.radar.isEmpty()) "LiDAR and path" else "Radar, LiDAR and path", modifier, aside = if (latest.lidar.isEmpty()) null else "${latest.lidar.size} returns", instrument = true) {
+        if (latest.lidar.isEmpty() && latest.radar.isEmpty() && !hasPath) return@Panel Quiet("This robot does not report LiDAR or odometry.")
         RangeScope(frames)
+        if (latest.radar.isNotEmpty()) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                Text("■ Radar, coming closer", color = colors.on, style = MaterialTheme.typography.bodySmall)
+                Text("■ Radar, moving away or still", color = colors.off, style = MaterialTheme.typography.bodySmall)
+            }
+        }
         Quiet(if (hasPath) "Heading is up. The line is the path of the last 30 seconds." else "Heading is up. This robot does not report its position.")
     }
 }

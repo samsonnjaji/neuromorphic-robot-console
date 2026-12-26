@@ -16,6 +16,15 @@ data class LidarPoint(
     val distanceMeters: Float
 )
 
+/** Angles grow to the left, as in ROS. */
+@Serializable
+data class RadarPoint(
+    val angleRadians: Float,
+    val distanceMeters: Float,
+    /** Along the line of sight; negative comes closer. Null when the radar does not measure it. */
+    val speedMps: Float? = null
+)
+
 @Serializable
 data class EventSample(
     val x: Float,
@@ -70,6 +79,7 @@ data class RobotTelemetry(
     val cameraJpeg: String? = null,
     val snnLayers: List<SnnLayerActivity> = emptyList(),
     val lidar: List<LidarPoint> = emptyList(),
+    val radar: List<RadarPoint> = emptyList(),
     val events: List<EventSample> = emptyList(),
     val imu: ImuReading? = null
 )

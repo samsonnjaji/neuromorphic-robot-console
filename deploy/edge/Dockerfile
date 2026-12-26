@@ -3,7 +3,7 @@
 FROM ros:jazzy-ros-core
 RUN apt-get update \
  && apt-get install -y --no-install-recommends python3-pip python3-pil \
-      ros-jazzy-vision-msgs ros-jazzy-event-camera-py ros-jazzy-rosbag2 ros-jazzy-rosbag2-storage-mcap \
+      ros-jazzy-vision-msgs ros-jazzy-radar-msgs ros-jazzy-event-camera-py ros-jazzy-rosbag2 ros-jazzy-rosbag2-storage-mcap \
  && rm -rf /var/lib/apt/lists/*
 COPY pyproject.toml /opt/nrc-edge/
 COPY src /opt/nrc-edge/src

@@ -130,7 +130,7 @@ private fun MissionRow(mission: MissionHeader, console: NrcConsole, wide: Boolea
 }
 
 private fun MissionHeader.checkedText(): String = marks.let {
-    if (it == null) "Not checked for mistakes" else if (it.isEmpty()) "Checked, no mistakes" else "${mistakeCount(it.size, "mistake")} marked"
+    if (it == null) "Not checked for mistakes" else if (it.isEmpty()) "Checked, no mistakes" else "${mistakeCount(it.size, "mistake")} ${if (checkedWithLabels) "counted from the labels" else "marked"}"
 }
 
 /** The weather or light a mission was recorded in; the comparison groups missions by it. */

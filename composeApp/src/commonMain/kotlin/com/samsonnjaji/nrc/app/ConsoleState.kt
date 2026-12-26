@@ -64,6 +64,7 @@ data class ConsoleState(
     val player: Player? = null,
     val report: ConditionReport? = null,
     val comparing: Boolean = false,
+    val chosenComparison: String? = null,
     val experiments: ExperimentsState = ExperimentsState(),
     val robots: RobotsState = RobotsState(),
     val nearby: NearbyState = NearbyState(),
@@ -83,9 +84,16 @@ data class ConsoleState(
     /** The robot runs a second detector on its event camera, so mistakes are marked for each camera. */
     val twoEyes: Boolean get() = frames.any { it.eventDetections != null }
 
-    /** Missions a condition comparison can use: labelled ones of the robot on screen. */
+    /** Every robot, or dataset, with a labelled mission. */
+    val comparableRobots: List<String> get() = missions.filter { it.condition != null }.map { it.robotId }.distinct()
+
+    /** The one to compare: chosen by the operator, or else the robot on screen, or else the newest. */
+    val comparedRobot: String?
+        get() = comparableRobots.let { all -> chosenComparison?.takeIf { it in all } ?: settings.robotId.takeIf { it in all } ?: all.firstOrNull() }
+
+    /** Missions a condition comparison can use: labelled ones of one robot. */
     val comparableMissions: List<MissionHeader>
-        get() = missions.filter { it.condition != null && it.robotId == settings.robotId }
+        get() = comparedRobot.let { robot -> missions.filter { it.condition != null && it.robotId == robot } }
 
     companion object {
         /** Thirty seconds at 10 Hz. */

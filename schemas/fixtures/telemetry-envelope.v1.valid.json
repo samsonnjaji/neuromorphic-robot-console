@@ -35,6 +35,7 @@
         "meanMembranePotentialMv": -61.2
       }
     ],
+    "radar": [{ "angleRadians": -0.1, "distanceMeters": 14.2, "speedMps": -1.5 }],
     "lidar": [
       {
         "angleRadians": 0.2,

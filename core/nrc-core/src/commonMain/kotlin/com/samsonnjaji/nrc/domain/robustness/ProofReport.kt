@@ -9,7 +9,7 @@ fun ConditionReport.notTested(): List<String> = buildList {
     rows.filter { it.checkedMissionCount < it.missionCount }.forEach { row ->
         add(
             if (row.checkedMissionCount == 0) "${row.condition.displayName}: nobody checked these recordings for mistakes."
-            else "${row.condition.displayName}: a person checked ${row.checkedMissionCount} of ${row.missionCount} missions for mistakes."
+            else "${row.condition.displayName}: only ${row.checkedMissionCount} of ${row.missionCount} missions were checked for mistakes."
         )
     }
     rows.filter { it.confidentPercent == null }.forEach { add("${it.condition.displayName}: the robot reported no detections.") }
@@ -72,7 +72,7 @@ fun ConditionReport.toHtml(createdAt: String): String = buildString {
     listOf(
         "Model" to models.joinToString().ifEmpty { "Not named" },
         "Recorded" to minutes(rows.sumOf { it.durationMs }),
-        "Checked by a person" to minutes(rows.sumOf { it.checkedDurationMs }),
+        "Checked for mistakes" to minutes(rows.sumOf { it.checkedDurationMs }),
         "Report made" to createdAt
     ).forEach { (name, value) -> append("<div><dt>$name</dt><dd>${value.escaped()}</dd></div>") }
     append("</dl>\n<h2>Results</h2>\n<div class=\"wide\"><table>\n")
@@ -98,7 +98,9 @@ fun ConditionReport.toHtml(createdAt: String): String = buildString {
     append("<h2>What was not tested</h2>\n<ul>")
     notTested().ifEmpty { listOf("Every condition NRC knows was recorded and checked.") }.forEach { append("<li>${it.escaped()}</li>") }
     append("</ul>\n<h2>How it was measured</h2>\n<p>Missed objects and false alarms were marked by a person who watched the robot or its recording. ")
-    append("Mistakes nobody noticed are not counted. Confident detections are those of at least ${(confidenceThreshold * 100).roundToInt()}% confidence. ")
+    append("Mistakes nobody noticed are not counted. ")
+    if (labelCheckedMissionCount > 0) append("In $labelCheckedMissionCount of the recordings, which come from a dataset, they were counted by comparing the detections with the dataset's labels at 50% overlap. ")
+    append("Confident detections are those of at least ${(confidenceThreshold * 100).roundToInt()}% confidence. ")
     append("Confidence is the model's own score, not accuracy. The scenes can differ between recordings.</p>\n")
     append("<p><strong>This is evidence from these recordings, not a safety certificate.</strong></p>\n")
     append("<h2>Recordings</h2>\n<ul>")
