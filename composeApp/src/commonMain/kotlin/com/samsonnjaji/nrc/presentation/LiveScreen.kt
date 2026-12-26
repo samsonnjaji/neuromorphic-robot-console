@@ -82,7 +82,7 @@ fun LiveScreen(state: ConsoleState, console: NrcConsole, wide: Boolean, openSett
 
     Alerts(latest)
     if (wide) {
-        if (frames.any { it.cameraJpeg != null }) {
+        if (frames.any { it.hasPicture }) {
             SideBySide({ PicturePanel(frames, latest, it) }, { CameraPanel(frames, latest, it) }, firstWeight = 1f)
             SideBySide({ DetectionsPanel(latest, it) }, { RangePanel(frames, latest, it) })
             ReadingsPanel(frames, latest, 4)
@@ -102,7 +102,7 @@ fun LiveScreen(state: ConsoleState, console: NrcConsole, wide: Boolean, openSett
                         Metric("Battery", latest.batteryPercent?.toString(), "%")
                     )
                 )
-                if (frames.any { it.cameraJpeg != null }) PicturePanel(frames, latest)
+                if (frames.any { it.hasPicture }) PicturePanel(frames, latest)
                 CameraPanel(frames, latest)
                 if (roomy) {
                     Row(Modifier.height(IntrinsicSize.Max), Arrangement.spacedBy(PanelGap)) {
@@ -170,19 +170,35 @@ private fun Alerts(latest: RobotTelemetry) {
     }
 }
 
-/** The newest camera picture. One that stopped arriving is never shown as if it were current. */
+private val RobotTelemetry.hasPicture get() = cameraJpeg != null || otherCameras.isNotEmpty()
+
+/** The newest picture of every camera. */
 @Composable
 private fun PicturePanel(frames: List<RobotTelemetry>, latest: RobotTelemetry, modifier: Modifier = Modifier) {
-    val shown = frames.last { it.cameraJpeg != null }
-    val image = remember(shown.cameraJpeg) { runCatching { Base64.decode(shown.cameraJpeg!!).decodeToImageBitmap() }.getOrNull() }
-    Panel("Camera", modifier, instrument = true) {
-        if (latest.timestampMs - shown.timestampMs > PICTURE_STALE_MS) return@Panel Quiet("The camera picture stopped arriving.")
-        if (image == null) return@Panel Quiet("The robot sent a picture that cannot be shown.")
-        Image(
-            image, "What the robot's camera sees", contentScale = ContentScale.Fit,
-            modifier = Modifier.fillMaxWidth().aspectRatio(image.width.toFloat() / image.height).clip(ControlShape)
-        )
+    val others = frames.asReversed().flatMap { frame -> frame.otherCameras.map { it to frame.timestampMs } }.distinctBy { (camera) -> camera.name }.sortedBy { (camera) -> camera.name }
+    Panel(if (others.isEmpty()) "Camera" else "Cameras", modifier, instrument = true) {
+        frames.lastOrNull { it.cameraJpeg != null }?.let { CameraPicture(it.cameraJpeg!!, it.timestampMs, latest, "What the robot's camera sees") }
+        if (others.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            others.forEach { (camera, takenMs) ->
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    CameraPicture(camera.jpeg, takenMs, latest, "What the ${camera.name.lowercase()} camera sees")
+                    Quiet(camera.name)
+                }
+            }
+        }
     }
+}
+
+/** A picture that stopped arriving is never shown as if it were current. */
+@Composable
+private fun CameraPicture(jpeg: String, takenMs: Long, latest: RobotTelemetry, description: String) {
+    val image = remember(jpeg) { runCatching { Base64.decode(jpeg).decodeToImageBitmap() }.getOrNull() }
+    if (latest.timestampMs - takenMs > PICTURE_STALE_MS) return Quiet("The camera picture stopped arriving.")
+    if (image == null) return Quiet("The robot sent a picture that cannot be shown.")
+    Image(
+        image, description, contentScale = ContentScale.Fit,
+        modifier = Modifier.fillMaxWidth().aspectRatio(image.width.toFloat() / image.height).clip(ControlShape)
+    )
 }
 
 private const val PICTURE_STALE_MS = 3_000L

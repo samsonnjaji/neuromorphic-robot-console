@@ -96,6 +96,31 @@ class DatasetTests(unittest.TestCase):
         self.assertEqual({"x": 0.5, "y": 0.25, "polarity": -1}, frames[0]["telemetry"]["events"][-1])
         self.assertEqual(1, frames[1]["telemetry"]["events"][0]["polarity"])
 
+    def test_kradar_sensors_are_matched_by_the_label_files(self) -> None:
+        try:
+            import numpy
+        except ImportError:
+            self.skipTest("numpy is not installed")
+        left, radar, labels = (self.root / name for name in ("cam-left", "radar", "info_label"))
+        for folder in (left, radar, labels):
+            folder.mkdir()
+        for number in (4, 5):
+            Image.new("RGB", (640, 480)).save(left / f"cam-left_{number:05}.png")
+            numpy.save(radar / f"sprdr_{number + 30:05}.npy", numpy.array([[3.0, 4.0, 0.0, 2.0], [10.0, 0.0, 0.0, number]]))
+            # Camera file 9 does not exist, so the second frame is left out.
+            camera = {4: 1, 5: 9}[number]
+            (labels / f"{number}.txt").write_text(
+                f"* idx(tesseract_os2-64_cam-front_os1-128_cam-lrr)={number + 30:05}_00001_{camera:05}_00001_{number:05}, timestamp=100.{number}\n", encoding="utf-8")
+        self.assertEqual(0, self.run_command("--other-camera", f"Left={left}", "--radar", str(radar), "--frames", str(labels)))
+        _, frames = self.mission()
+        self.assertEqual(1, len(frames))
+        telemetry = frames[0]["telemetry"]
+        self.assertEqual([{"angleRadians": 0.0, "distanceMeters": 10.0}, {"angleRadians": 0.9273, "distanceMeters": 5.0}], telemetry["radar"])
+        self.assertEqual(["Left"], [camera["name"] for camera in telemetry["otherCameras"]])
+        self.output.unlink()
+        self.assertEqual(2, self.run_command("--other-camera", f"Left={left}"), "three pictures, two of the left camera")
+        self.assertEqual(2, self.run_command("--other-camera", "Left"))
+
     def test_unusable_input_is_explained(self) -> None:
         self.assertEqual(2, self.run_command("--labels", self.write("labels.json", {})))
         self.assertEqual(2, self.run_command("--timestamps", self.write("t.txt", "1 2")))

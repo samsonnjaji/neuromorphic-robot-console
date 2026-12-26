@@ -32,6 +32,8 @@ MAX_RADAR_POINTS = 200
 CAMERA_INTERVAL_SECONDS = 0.5
 CAMERA_SIZE = (480, 360)
 CAMERA_QUALITY = 60
+# option name -> name in the app; the main camera has none
+CAMERAS = {"camera": None, "camera-left": "Left", "camera-right": "Right", "camera-rear": "Rear"}
 
 # option name -> (ROS message type, what it feeds)
 TOPICS = {
@@ -43,6 +45,7 @@ TOPICS = {
     "emergency-stop": ("std_msgs/msg/Bool", "emergency stop state"),
     "detections": ("vision_msgs/msg/Detection2DArray", "detected objects"),
     "camera": ("sensor_msgs/msg/CompressedImage", "camera picture"),
+    **{source: ("sensor_msgs/msg/CompressedImage", f"{name.lower()} camera picture") for source, name in CAMERAS.items() if name},
     "event-detections": ("vision_msgs/msg/Detection2DArray", "objects detected with the event camera"),
     "camera-info": ("sensor_msgs/msg/CameraInfo", "camera geometry, for the direction of detections"),
     "events": ("event_camera_msgs/msg/EventPacket", "event camera"),
@@ -75,12 +78,12 @@ class TelemetrySnapshot:
         self._values: dict[str, tuple[float, Any]] = {}
         self._event_counts: deque[tuple[float, int]] = deque()
         self.event_decoder: Any = None
-        self._camera_due = -math.inf
-        self._camera_sent: Any = None
+        self._camera_due = dict.fromkeys(CAMERAS, -math.inf)
+        self._camera_sent: dict[str, Any] = {}
 
     def update(self, source: str, message: Any) -> None:
         """Converts one ROS message. A message that cannot be used is dropped, never guessed at."""
-        value = getattr(self, "_from_" + source.replace("-", "_"))(message)
+        value = self._picture(source, message) if source in CAMERAS else getattr(self, "_from_" + source.replace("-", "_"))(message)
         if value is None:
             return
         with self._lock:
@@ -108,9 +111,9 @@ class TelemetrySnapshot:
                 self._event_counts.popleft()
             event_rate = sum(count for _, count in self._event_counts)
             # Each picture is sent once, so faster snapshots and recordings stay small.
-            picture = fresh.get("camera")
-            new_picture = picture if picture is not self._camera_sent else None
-            self._camera_sent = picture
+            pictures = {source: fresh[source] for source in CAMERAS if source in fresh}
+            new_pictures = {source: picture for source, picture in pictures.items() if picture is not self._camera_sent.get(source)}
+            self._camera_sent = pictures
 
         if not fresh.keys() - {"camera-info"}:
             return None
@@ -132,7 +135,8 @@ class TelemetrySnapshot:
             "snnLayers": fresh.get("snn"),
             "detections": self._detections(fresh, "detections"),
             "eventDetections": self._detections(fresh, "event-detections"),
-            "cameraJpeg": new_picture,
+            "cameraJpeg": new_pictures.pop("camera", None),
+            "otherCameras": [{"name": CAMERAS[source], "jpeg": picture} for source, picture in new_pictures.items()] or None,
         }
         if payload.get("angularVelocityRadS") is None:
             payload["angularVelocityRadS"] = imu.get("turn_rate")
@@ -252,11 +256,11 @@ class TelemetrySnapshot:
 
     _from_event_detections = _from_detections
 
-    def _from_camera(self, message: Any) -> str | None:
+    def _picture(self, source: str, message: Any) -> str | None:
         now = self._clock()
-        if now < self._camera_due:
+        if now < self._camera_due[source]:
             return None
-        self._camera_due = now + CAMERA_INTERVAL_SECONDS
+        self._camera_due[source] = now + CAMERA_INTERVAL_SECONDS
         from PIL import Image
 
         try:
@@ -412,7 +416,7 @@ def run_live(options: Ros2LiveOptions, publisher: Any, observe: Callable[[dict[s
         except ImportError as failure:
             raise Ros2LiveError("event_camera_py is not installed; install ros-$ROS_DISTRO-event-camera-py") from failure
         snapshot.event_decoder = Decoder()
-    if "camera" in options.topics:
+    if CAMERAS.keys() & options.topics.keys():
         try:
             import PIL.Image  # noqa: F401
         except ImportError as failure:

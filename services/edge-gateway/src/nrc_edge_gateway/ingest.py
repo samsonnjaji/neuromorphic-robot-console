@@ -69,7 +69,7 @@ class NrcMcapIngestor:
         )
 
         supported_scenarios = {
-            "CLEAR", "HEAVY_RAIN", "FOG", "LOW_LIGHT", "DUST_SMOKE"
+            "CLEAR", "HEAVY_RAIN", "SNOW", "FOG", "LOW_LIGHT", "DUST_SMOKE"
         }
         if experiment_id is None and scenario not in supported_scenarios:
             raise ValueError(

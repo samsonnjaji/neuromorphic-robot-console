@@ -33,7 +33,7 @@ from .ros2_live import (
     validate_live_options,
 )
 
-SCENARIOS = ("CLEAR", "HEAVY_RAIN", "FOG", "LOW_LIGHT", "DUST_SMOKE")
+SCENARIOS = ("CLEAR", "HEAVY_RAIN", "SNOW", "FOG", "LOW_LIGHT", "DUST_SMOKE")
 DATA_ORIGINS = ("PHYSICAL_SENSOR", "SIMULATED", "DATASET", "UNKNOWN")
 
 
@@ -163,6 +163,11 @@ def build_parser() -> argparse.ArgumentParser:
     dataset_command.add_argument("--labels", type=Path, help="the dataset's correct answers: COCO (.json) or DSEC tracks (.npy)")
     dataset_command.add_argument("--model", help="name and version of the tested model")
     dataset_command.add_argument("--confidence", type=float, default=0.5, help="ignore results below this score (default 0.5)")
+    dataset_command.add_argument(
+        "--other-camera", action="append", default=[], metavar="NAME=FOLDER", help="pictures of one more camera, for example Left=cam-left; repeat for more"
+    )
+    dataset_command.add_argument("--radar", type=Path, help="folder with one radar point cloud (.npy) for each picture, as K-Radar has them")
+    dataset_command.add_argument("--frames", type=Path, help="K-Radar's info_label folder; it says which files were recorded together")
     for command in (live_command, nearby_command):
         command.add_argument(
             "--black-box",
@@ -223,12 +228,16 @@ def _run_live(arguments: argparse.Namespace) -> int:
 
 
 def _convert_dataset(arguments: argparse.Namespace) -> int:
+    cameras = dict(item.partition("=")[::2] for item in arguments.other_camera)
+    if len(cameras) > 4 or not all(name and folder for name, folder in cameras.items()):
+        raise ValueError("--other-camera needs NAME=FOLDER, for example Left=cam-left, at most four times")
     name = arguments.name or f"{arguments.folder.name}, {arguments.condition.lower().replace('_', ' ')}"
     header = convert(
         DatasetOptions(
             folder=arguments.folder, output=arguments.output, condition=arguments.condition, name=name,
             pictures_per_second=arguments.pictures_per_second, timestamps=arguments.timestamps, events=arguments.events,
             detections=arguments.detections, labels=arguments.labels, model=arguments.model, confidence=arguments.confidence,
+            other_cameras={name: Path(folder) for name, folder in cameras.items()}, radar=arguments.radar, frames=arguments.frames,
         )
     )  # fmt: skip
     found = f", {len(header['marks'])} mistakes" if "marks" in header else ""

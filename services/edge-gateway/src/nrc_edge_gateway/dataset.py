@@ -10,14 +10,15 @@ import base64
 import io
 import json
 import math
+import re
 import secrets
 import time
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from .ros2_live import CAMERA_QUALITY, CAMERA_SIZE, MAX_EVENTS
+from .ros2_live import CAMERA_QUALITY, CAMERA_SIZE, MAX_EVENTS, MAX_RADAR_POINTS
 
 PICTURES = {".png", ".jpg", ".jpeg"}
 # The app holds a whole mission in memory.
@@ -42,18 +43,27 @@ class DatasetOptions:
     labels: Path | None = None
     model: str | None = None
     confidence: float = 0.5
+    other_cameras: dict[str, Path] = field(default_factory=dict)
+    radar: Path | None = None
+    frames: Path | None = None
 
 
 def convert(options: DatasetOptions) -> dict[str, Any]:
     """Writes the mission and returns its header."""
-    pictures = sorted(path for path in options.folder.iterdir() if path.suffix.lower() in PICTURES)
-    if not pictures:
-        raise ValueError(f"{options.folder} holds no .png or .jpg pictures; name the folder of one camera of one sequence")
+    pictures = _files(options.folder, PICTURES)
+    others = {name: _files(folder, PICTURES) for name, folder in options.other_cameras.items()}
+    radar = _files(options.radar, {".npy"}) if options.radar else None
+    times = None
+    if options.frames:
+        pictures, others, radar, times = _kradar_frames(options.frames, pictures, others, radar)
+    for name, files in (*others.items(), *([("radar", radar)] if radar is not None else [])):
+        if len(files) != len(pictures):
+            raise ValueError(f"{len(files)} files of {name} do not fit {len(pictures)} pictures; every picture needs one")
     if len(pictures) > MAX_PICTURES:
         raise ValueError(f"{len(pictures)} pictures are too many for one mission; copy up to {MAX_PICTURES} to a folder of their own")
     if options.labels and not options.detections:
         raise ValueError("--labels needs --detections, the results of the model that is tested")
-    times = _times(options, len(pictures))
+    times = times or _times(options, len(pictures))
     found = _coco_results(options.detections, options.labels, pictures) if options.detections else None
     truth = _truth(options.labels, pictures, times) if options.labels else None
     events = _DsecEvents(options.events) if options.events else None
@@ -67,6 +77,10 @@ def convert(options: DatasetOptions) -> dict[str, Any]:
         offset = (times[index] - times[0]) // 1000
         picture = _picture(path)
         telemetry: dict[str, Any] = {"sequence": index, "timestampMs": offset, "cameraJpeg": picture}
+        if others:
+            telemetry["otherCameras"] = [{"name": name, "jpeg": _picture(files[index])} for name, files in others.items()]
+        if radar is not None:
+            telemetry["radar"] = _radar(radar[index])
         if found is not None:
             boxes = [box for box in found.get(path.name, []) if box[1] >= options.confidence]
             telemetry["detections"] = [{"label": label, "confidence": round(min(max(score, 0), 1), 3)} for label, score, _ in boxes]
@@ -114,6 +128,48 @@ def _overlap(a: tuple[float, ...], b: tuple[float, ...]) -> float:
         return 0.0
     shared = width * height
     return shared / (a[2] * a[3] + b[2] * b[3] - shared)
+
+
+def _files(folder: Path, kinds: set[str]) -> list[Path]:
+    files = sorted(path for path in folder.iterdir() if path.suffix.lower() in kinds)
+    if not files:
+        raise ValueError(f"{folder} holds no {' or '.join(sorted(kinds))} files; name the folder of one sensor of one sequence")
+    return files
+
+
+def _kradar_frames(folder: Path, pictures: list[Path], others: dict[str, list[Path]], radar: list[Path] | None) -> Any:
+    """K-Radar's sensors count their files separately. The first line of each label file says which ones belong together."""
+    def numbered(files: list[Path]) -> dict[int, Path]:
+        return {int(re.findall(r"\d+", path.stem)[-1]): path for path in files}
+
+    front, sides, scans = numbered(pictures), {name: numbered(files) for name, files in others.items()}, numbered(radar or [])
+    frames = []
+    for path in _files(folder, {".txt"}):
+        # * idx(tesseract_os2-64_cam-front_os1-128_cam-lrr)=00033_00001_00001_00001_00001, timestamp=1643180475.123
+        match = re.match(r"\*\s*idx\([^)]*\)=(\d+)_\d+_(\d+)_\d+_(\d+),\s*timestamp=([\d.]+)", path.read_text(encoding="utf-8"))
+        if match is None:
+            raise ValueError(f"{path.name} does not start like a K-Radar label file")
+        scan, camera, side = map(int, match.groups()[:3])
+        if camera in front and (radar is None or scan in scans) and all(side in files for files in sides.values()):
+            frames.append((round(float(match[4]) * 1_000_000), front[camera], {name: files[side] for name, files in sides.items()}, scans.get(scan)))
+    if not frames:
+        raise ValueError(f"no frame of {folder} has a file of every sensor")
+    frames.sort(key=lambda frame: frame[0])
+    return (
+        [frame[1] for frame in frames], {name: [frame[2][name] for frame in frames] for name in sides},
+        [frame[3] for frame in frames] if radar is not None else None, [frame[0] for frame in frames],
+    )
+
+
+def _radar(path: Path) -> list[dict[str, float]]:
+    """A K-Radar point cloud: one row per point with metres ahead, metres to the left, height and strength."""
+    import numpy
+
+    points = numpy.load(path, allow_pickle=False)
+    if points.ndim != 2 or points.shape[1] < 4:
+        raise ValueError(f"{path.name} is not a radar point cloud with x, y, z and power")
+    strongest = points[numpy.argsort(-points[:, 3])[:MAX_RADAR_POINTS]]
+    return [{"angleRadians": round(math.atan2(y, x), 4), "distanceMeters": round(math.hypot(x, y), 2)} for x, y in strongest[:, :2].tolist()]
 
 
 def _times(options: DatasetOptions, count: int) -> list[int]:

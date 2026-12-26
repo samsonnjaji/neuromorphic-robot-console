@@ -143,6 +143,32 @@
           "maxLength": 400000,
           "description": "A small camera picture. Send each picture once; leave the field out of snapshots without a new picture."
         },
+        "otherCameras": {
+          "type": "array",
+          "maxItems": 4,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "jpeg"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 40
+              },
+              "jpeg": {
+                "type": "string",
+                "contentEncoding": "base64",
+                "contentMediaType": "image/jpeg",
+                "maxLength": 400000
+              }
+            }
+          },
+          "description": "New pictures of the cameras besides the main one, each named after where it looks. Send each picture once."
+        },
         "snnLayers": {
           "type": "array",
           "items": {

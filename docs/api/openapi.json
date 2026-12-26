@@ -1228,6 +1228,7 @@
             "enum": [
               "CLEAR",
               "HEAVY_RAIN",
+              "SNOW",
               "FOG",
               "LOW_LIGHT",
               "DUST_SMOKE"

@@ -26,6 +26,7 @@
     ],
     "eventDetections": [],
     "cameraJpeg": "/9j/4AAQSkZJRg==",
+    "otherCameras": [{ "name": "Left", "jpeg": "/9j/4AAQSkZJRg==" }],
     "snnLayers": [
       {
         "layerName": "ALIF-1",

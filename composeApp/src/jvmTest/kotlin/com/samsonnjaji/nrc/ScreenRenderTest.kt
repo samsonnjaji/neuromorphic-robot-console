@@ -16,6 +16,7 @@ import com.samsonnjaji.nrc.data.platform.ThemeChoice
 import com.samsonnjaji.nrc.domain.mission.FieldMark
 import com.samsonnjaji.nrc.domain.mission.MistakeKind
 import com.samsonnjaji.nrc.domain.model.Detection
+import com.samsonnjaji.nrc.domain.model.NamedPicture
 import com.samsonnjaji.nrc.domain.model.RadarPoint
 import com.samsonnjaji.nrc.domain.model.RobotTelemetry
 import com.samsonnjaji.nrc.domain.robustness.EnvironmentScenario
@@ -89,6 +90,9 @@ class ScreenRenderTest {
             val rows = report.rows.map { it.copy(checkedMissionCount = 1, checkedDurationMs = 60_000, missed = 4, falseAlarms = 1, eventCamera = EventCameraRow(80, 1f, 1, 1, 2f)) }
             report.copy(rows = rows, models = listOf("yolo 1", "yolo 2"), comparison = ModelComparison("yolo 1", "yolo 2", rows.map { ModelChange(it, it.copy(missed = 1)) }))
         })
+        val cameras = frozen.copy(liveFrames = frozen.liveFrames.map { frame ->
+            frame.copy(cameraJpeg = picture, otherCameras = listOf("Left", "Right", "Rear").map { NamedPicture(it, picture) })
+        })
         val fresh = ConsoleState(AppSettings(), link = LinkStatus.NOT_SET_UP)
         val choosing = fresh.copy(
             link = LinkStatus.NO_ROBOT, settings = CONNECTED_SETTINGS.copy(robotId = ""),
@@ -96,7 +100,7 @@ class ScreenRenderTest {
         )
         val nearby = listOf(NearbyRobot("rover-01", "raspberrypi", "http://192.168.1.7:8791"), NearbyRobot("arm-02", "lab-pc", "http://192.168.1.9:8791"))
         val states = mapOf(
-            "" to frozen, "replay-" to replaying, "recording-" to recording, "eyes-" to eyes, "saved-" to frozen.copy(blackBox = frozen.missions.map { it.copy(id = "bb-${it.id}", name = "Black box, emergency stop", durationMs = 40_000) }), "sparse-" to sparse, "new-" to fresh, "choose-" to choosing,
+            "" to frozen, "replay-" to replaying, "recording-" to recording, "eyes-" to eyes, "cameras-" to cameras, "saved-" to frozen.copy(blackBox = frozen.missions.map { it.copy(id = "bb-${it.id}", name = "Black box, emergency stop", durationMs = 40_000) }), "sparse-" to sparse, "new-" to fresh, "choose-" to choosing,
             "invite-" to fresh.copy(invite = PairingInvite(AppSettings("https://192.168.1.7:8791", "rover-01"))),
             "nobody-" to fresh.copy(nearby = NearbyState(items = emptyList())),
             "pair-" to fresh.copy(nearby = NearbyState(items = nearby.take(1), error = "That is not the code of rover-01. Check it on the robot.")),

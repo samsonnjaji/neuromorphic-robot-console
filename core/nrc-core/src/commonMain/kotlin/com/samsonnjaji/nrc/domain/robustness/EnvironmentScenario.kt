@@ -7,6 +7,7 @@ import kotlinx.serialization.Serializable
 enum class EnvironmentScenario(val displayName: String) {
     CLEAR("Clear"),
     HEAVY_RAIN("Heavy rain"),
+    SNOW("Snow"),
     FOG("Fog"),
     LOW_LIGHT("Low light"),
     DUST_SMOKE("Dust / smoke")

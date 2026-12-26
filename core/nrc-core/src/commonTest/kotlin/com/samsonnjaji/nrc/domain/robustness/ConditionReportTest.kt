@@ -89,7 +89,7 @@ class ConditionReportTest {
         val fog = measureCondition(EnvironmentScenario.FOG, listOf(minute(FieldMark(5, MISSED)), minute().let { it.copy(header = it.header.copy(marks = null)) }), 0.7f)
         val page = report(fog).copy(missionNames = listOf("<script>alert(1)</script>"), robotId = "rover & co").toHtml("today")
         assertContains(page, "rover &amp; co makes 1.0 mistakes per minute in fog.")
-        assertContains(page, "Not recorded: clear, heavy rain, low light, dust / smoke.")
+        assertContains(page, "Not recorded: clear, heavy rain, snow, low light, dust / smoke.")
         assertContains(page, "Fog: only 1 of 2 missions were checked for mistakes.")
         assertContains(page, "The perception model was not named.")
         assertContains(page, "&lt;script&gt;")

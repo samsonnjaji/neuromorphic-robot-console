@@ -53,6 +53,10 @@ data class SnnLayerActivity(
         else (activeNeurons.toFloat() / neuronCount).coerceIn(0f, 1f)
 }
 
+/** A picture of one more camera; [name] is where it looks, such as "Left". */
+@Serializable
+data class NamedPicture(val name: String, val jpeg: String)
+
 /**
  * One telemetry snapshot. Null means the robot does not report that value, or stopped reporting it;
  * publishers must never fill a gap with a plausible number.
@@ -77,6 +81,8 @@ data class RobotTelemetry(
     val eventDetections: List<Detection>? = null,
     /** A small JPEG in base64, present only in the snapshot that carries a new picture. */
     val cameraJpeg: String? = null,
+    /** New pictures of the cameras besides the main one. */
+    val otherCameras: List<NamedPicture> = emptyList(),
     val snnLayers: List<SnnLayerActivity> = emptyList(),
     val lidar: List<LidarPoint> = emptyList(),
     val radar: List<RadarPoint> = emptyList(),

@@ -156,6 +156,19 @@ class SnapshotTests(unittest.TestCase):
         self.snapshot.update("camera", picture("blue"))
         self.assertNotEqual(first, self.payload()["cameraJpeg"])
 
+    def test_more_cameras_are_named_and_each_picture_is_sent_once(self) -> None:
+        file = io.BytesIO()
+        Image.new("RGB", (640, 480)).save(file, "JPEG")
+        for source in ("camera", "camera-left", "camera-rear"):
+            self.snapshot.update(source, Msg(data=file.getvalue()))
+        payload = self.payload()
+        self.assertIn("cameraJpeg", payload)
+        self.assertEqual(["Left", "Rear"], [camera["name"] for camera in payload["otherCameras"]])
+        self.assertNotIn("otherCameras", self.payload())
+        self.clock.now += 0.6
+        self.snapshot.update("camera-left", Msg(data=file.getvalue()))
+        self.assertEqual(["Left"], [camera["name"] for camera in self.payload()["otherCameras"]])
+
     def test_the_event_camera_detector_is_reported_separately(self) -> None:
         self.snapshot.update("camera-info", Msg(k=[100.0, 0, 320.0, 0, 100.0, 240.0, 0, 0, 1]))
         self.snapshot.update("event-detections", Msg(detections=[detection(0.8, 420.0)]))
