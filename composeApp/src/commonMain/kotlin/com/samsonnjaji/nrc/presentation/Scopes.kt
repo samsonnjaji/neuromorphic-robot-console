@@ -105,7 +105,7 @@ fun RangeScope(frames: List<RobotTelemetry>, cloud: List<CloudPoint> = emptyList
     val ringLabel = MaterialTheme.typography.labelSmall.copy(color = c.quiet)
     // Most of a 3D scan is near; its few far points would shrink everything else.
     val cloudReach = remember(cloud) { cloud.map { hypot(it.ahead, it.left) }.sorted().getOrNull(cloud.size * 19 / 20) }
-    val description = "LiDAR scan: " + (nearest?.let { "nearest return ${it.fixedMeters()} away" } ?: if (cloud.isEmpty()) "no returns" else "${cloud.size} returns seen from above") +
+    val description = "LiDAR scan: " + (nearest?.let { "nearest return ${it.fixedMeters()} away" } ?: if (cloud.isEmpty()) "no returns" else "${cloud.size} points seen from above") +
         (latest?.radar?.minOfOrNull { it.distanceMeters }?.let { ". Radar: nearest return ${it.fixedMeters()} away" } ?: "")
     Canvas(
         modifier.fillMaxWidth().aspectRatio(1f).clipToBounds()

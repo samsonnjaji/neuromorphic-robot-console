@@ -269,7 +269,7 @@ private fun RangePanel(frames: List<RobotTelemetry>, latest: RobotTelemetry, mod
     val scan = frames.lastOrNull { it.lidarCloud != null && latest.timestampMs - it.timestampMs <= PICTURE_STALE_MS }?.lidarCloud
     val cloud = remember(scan) { scan?.let(::lidarCloud).orEmpty() }
     val returns = if (cloud.isEmpty()) latest.lidar.size else cloud.size
-    Panel(if (latest.radar.isEmpty()) "LiDAR and path" else "Radar, LiDAR and path", modifier, aside = if (returns == 0) null else "$returns returns", instrument = true) {
+    Panel(if (latest.radar.isEmpty()) "LiDAR and path" else "Radar, LiDAR and path", modifier, aside = when { returns == 0 -> null; cloud.isEmpty() -> "$returns returns"; else -> "$returns points shown" }, instrument = true) {
         if (returns == 0 && latest.radar.isEmpty() && !hasPath) return@Panel Quiet("This robot does not report LiDAR or odometry.")
         RangeScope(frames, cloud)
         if (cloud.isNotEmpty() && latest.radar.isEmpty()) {
