@@ -12,7 +12,7 @@ try:
 except ImportError:
     numpy = None
 
-DARK, BLUE, WHITE = (30, 37, 52), (64, 126, 201), (255, 255, 255)
+DARK, BLUE, WHITE = (30, 37, 52), (64, 126, 200), (255, 255, 255)
 
 
 @unittest.skipIf(numpy is None, "numpy and Pillow are not installed")

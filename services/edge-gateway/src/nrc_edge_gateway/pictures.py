@@ -9,7 +9,7 @@ from typing import Any
 # As in Metavision's frame generator with its default colours: a pixel that changed within the last 33 ms has the colour of
 # its newest event, white for brighter and blue for darker.
 EVENT_WINDOW_US = 33_000
-EVENT_COLOURS = (30, 37, 52, 64, 126, 201, 255, 255, 255)
+EVENT_COLOURS = (30, 37, 52, 64, 126, 200, 255, 255, 255)
 EVENT_PICTURE_SIZE = (640, 480)
 MAX_CLOUD_POINTS = 8_000
 # Centimetres in 16 bits reach 327 metres.

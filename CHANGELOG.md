@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+Update the server before the robots. An older server refuses the new event picture and LiDAR scan.
+
+### Added
+
+- **The event camera looks like an event camera.** NRC draws every event of the last 33 ms the way Metavision's frame generator does, white for brighter and blue for darker. Before, it showed 200 loose dots.
+- **The whole scan of a 3D LiDAR**, seen from above and coloured by height, with `--lidar-cloud-topic`.
+- `nrc-edge dataset` reads LiDAR scans with `--lidar`, and the event camera files of M3ED.
+
 ## 1.4.0
 
 Update the server and the apps before you use the snow label or more cameras. Version 1.3.0 cannot read them.
