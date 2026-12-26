@@ -29,6 +29,7 @@ WEATHER = {
 }
 SIZE = (480, 270)
 HEIGHT = 2.0  # of the sensors above the road, in metres
+FRONT = 1.5  # of the sensors before the middle of the car, in metres
 ROAD = 0.4 - HEIGHT
 
 
@@ -39,6 +40,8 @@ class Readings:
         self._lock = threading.Lock()
         self._values: dict = {}
         self._events_at: float | None = None
+        self._radar_started = False
+        self.car_size = (0.0, 0.0)  # Half its length and half its width.
 
     def set(self, **values) -> None:
         with self._lock:
@@ -70,6 +73,8 @@ class Readings:
     def lidar(self, scan) -> None:
         points = numpy.frombuffer(scan.raw_data, dtype=numpy.float32).reshape(-1, 4)
         points = points[points[:, 2] > ROAD]  # The road itself is not an obstacle.
+        own = (abs(points[:, 0] + FRONT) < self.car_size[0] + 0.2) & (abs(points[:, 1]) < self.car_size[1] + 0.2)
+        points = points[~own]  # The LiDAR also sees the roof it stands on.
         # CARLA's y points right, NRC's angles grow to the left.
         angles, distances = numpy.arctan2(-points[:, 1], points[:, 0]), numpy.hypot(points[:, 0], points[:, 1])
         sectors = ((angles + math.pi) / (2 * math.pi) * MAX_LIDAR_POINTS).astype(int).clip(0, MAX_LIDAR_POINTS - 1)
@@ -80,7 +85,12 @@ class Readings:
         self.set(lidar=[{"angleRadians": round(a, 4), "distanceMeters": round(d, 3)} for a, d in nearest.values()])
 
     def radar(self, scan) -> None:
-        found = sorted(scan, key=lambda point: point.depth)[:MAX_RADAR_POINTS]
+        # CARLA takes speeds from the last position, which the first scan does not have yet.
+        started, self._radar_started = self._radar_started, True
+        if not started:
+            return
+        above = (point for point in scan if point.depth * math.sin(point.altitude) > ROAD)
+        found = sorted(above, key=lambda point: point.depth)[:MAX_RADAR_POINTS]
         self.set(radar=[{"angleRadians": round(-p.azimuth, 4), "distanceMeters": round(p.depth, 2), "speedMps": round(p.velocity, 2)} for p in found])
 
 
@@ -105,7 +115,7 @@ def main() -> None:
 
     readings, actors = Readings(), []
     library = world.get_blueprint_library()
-    front = carla.Transform(carla.Location(x=1.5, z=HEIGHT))
+    front = carla.Transform(carla.Location(x=FRONT, z=HEIGHT))
     size = {"image_size_x": SIZE[0], "image_size_y": SIZE[1]}
     try:
         car = None
@@ -116,6 +126,8 @@ def main() -> None:
         if car is None:
             raise SystemExit("There is no free place for a car on this map.")
         actors.append(car)
+        half = car.bounding_box.extent
+        readings.car_size = (half.x, half.y)
         car.set_autopilot(True)
         for kind, settings, listener in (
             ("sensor.camera.rgb", size | {"sensor_tick": 0.5}, readings.camera),
@@ -130,6 +142,8 @@ def main() -> None:
             actors.append(sensor)
             sensor.listen(listener)
         print(f"Driving in {arguments.condition}. Record in the NRC app and label the mission with the same condition. Ctrl+C stops.", flush=True)
+        if world.wait_for_tick(120).delta_seconds > 0.1:
+            print("CARLA is too slow on this computer: under 10 steps per second. The car drives slower than it should, and radar speeds are too low.", flush=True)
         # The number must keep rising, also after a restart, so it starts from the clock.
         sequence = time.time_ns() // 1000
         while True:

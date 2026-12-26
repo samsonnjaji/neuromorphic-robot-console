@@ -57,8 +57,16 @@ class CarlaTests(unittest.TestCase):
         self.readings.lidar(types.SimpleNamespace(raw_data=points.tobytes()))
         found = sorted((round(p["angleRadians"], 2), p["distanceMeters"]) for p in self.readings.take()["lidar"])
         self.assertEqual([(-round(math.pi / 2, 2), 5.0), (0.0, 3.0)], [(a + 0.0, d) for a, d in found])
-        self.readings.radar([types.SimpleNamespace(azimuth=0.3, depth=20.0, velocity=-4.0)])
+        seen = [types.SimpleNamespace(azimuth=0.3, altitude=altitude, depth=20.0, velocity=-4.0) for altitude in (0.0, -0.2)]
+        self.readings.radar(seen)
+        self.assertNotIn("radar", self.readings.take())
+        self.readings.radar(seen)
         self.assertEqual([{"angleRadians": -0.3, "distanceMeters": 20.0, "speedMps": -4.0}], self.readings.take()["radar"])
+
+    def test_the_lidar_ignores_its_own_car(self) -> None:
+        self.readings.car_size = (2.0, 1.0)
+        self.readings.lidar(types.SimpleNamespace(raw_data=numpy.array([(-1.0, 0.5, -0.5, 1), (-6.0, 0, 0, 1)], dtype=numpy.float32).tobytes()))
+        self.assertEqual([6.0], [p["distanceMeters"] for p in self.readings.take()["lidar"]])
 
     def test_events_are_scaled(self) -> None:
         packet = numpy.array([(240, 135, 1, True)] * 1000, dtype=[("x", "u2"), ("y", "u2"), ("t", "i8"), ("pol", "?")])

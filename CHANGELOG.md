@@ -13,7 +13,7 @@ Update the server and the apps before you use the snow label or more cameras. Ve
 
 ### Fixed
 
-- The CARLA starter gave up too early on a slow computer, and showed a wrong event rate there.
+- The CARLA starter gave up too early on a slow computer, and showed a wrong event rate there. Its LiDAR no longer reports the roof of its own car as an obstacle, and its radar no longer reports the road.
 - Event rates in the millions are easy to read: 9.7M instead of 9694.6k.
 
 ## 1.3.0

@@ -8,7 +8,7 @@ You can compare a model in fog, rain, snow and darkness before you own a robot. 
 | --- | --- | --- |
 | [DSEC](https://dsec.ifi.uzh.ch/) with [DSEC-Detection](https://github.com/uzh-rpg/dsec-det) | Normal and event camera side by side, day and night, labelled objects | CC BY-SA 4.0: name the authors, share changed data the same way |
 | [ACDC](https://acdc.vision.ee.ethz.ch/) | Fog, night, rain and snow pictures, with the same places in normal conditions | Read them on its site before you use it |
-| [K-Radar](https://github.com/kaist-avelab/K-Radar) | Camera, LiDAR and radar in fog, rain and snow | Read them on its site. The full set is 16 TB, so start with one of its sample sequences |
+| [K-Radar](https://github.com/kaist-avelab/K-Radar) | Camera, LiDAR and radar in fog, rain and snow | CC BY-NC-ND: no commercial use, and do not share changed data. A mission file is changed data, so keep it to yourself. The full set is 16 TB, and one sample sequence is over 200 GB |
 | [CARLA](https://carla.org/) | The same street in every weather, as often as you like | A simulator. It says how a model compares, not how it does in the real world |
 
 ## Turn a sequence into a mission
@@ -22,7 +22,7 @@ nrc-edge dataset ./fog_sequence --condition FOG --output fog.nrc.jsonl
 
 In the app, open Missions and import the file. The picture, the condition and the timeline are there. Do this for at least two conditions, then compare them on the Conditions screen.
 
-A mission holds up to 1,800 pictures. ACDC and K-Radar pictures work the same way: one folder for each condition. K-Radar names the weather of a sequence in its `description.txt`. NRC has no label for snow yet, so do not label snow as something else.
+A mission holds up to 1,800 pictures. ACDC and K-Radar pictures work the same way: one folder for each condition.
 
 ## Count the mistakes of a model
 
@@ -51,6 +51,20 @@ nrc-edge dataset thun_02_a/images/left/distorted --condition CLEAR --output thun
 ```
 
 Use the `distorted` pictures that DSEC-Detection prepares, because its labels are drawn on those. Choose the condition yourself, for example `LOW_LIGHT` for a night sequence.
+
+If the DSEC site does not answer, Hugging Face has copies: [camera pictures and events of some drives](https://huggingface.co/datasets/Voxel51/DSEC-Sample) and [original event files](https://huggingface.co/datasets/mavlab-tudelft/benchmark_dsec).
+
+## More cameras, and K-Radar with its radar
+
+`--other-camera NAME=FOLDER` adds up to four more cameras. `--radar` reads one point cloud for each picture, saved by NumPy as rows of x, y, z and power. K-Radar's sensors do not start together, so `--frames` reads its label files to find the pictures and radar scans that belong together:
+
+```bash
+nrc-edge dataset 58/cam-front --condition SNOW --output snow.nrc.jsonl \
+  --frames 58/info_label --radar 58/radar_points \
+  --other-camera Left=58/cam-left --other-camera Right=58/cam-right --other-camera Rear=58/cam-rear
+```
+
+K-Radar names the weather of a sequence in its `description.txt`.
 
 ## CARLA
 
