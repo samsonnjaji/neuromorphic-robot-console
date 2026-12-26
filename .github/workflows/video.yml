@@ -1,0 +1,26 @@
+name: Video
+on:
+  push:
+    branches: [try-video2]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  film:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - env: { GH_TOKEN: '${{ github.token }}' }
+        run: gh run download 51992261553 -D dl && mkdir missions && find dl -name '*.nrc.jsonl' -exec cp {} missions/ \; && ls missions
+      - run: |
+          (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null) &
+          NRC_REAL=$PWD/missions ./gradlew --no-daemon -q :composeApp:jvmTest --tests '*VideoTest*' -i > log 2>&1 || { grep -E "FAILED|Exception|e: file|at com.samsonnjaji|Error" log | head -40; exit 1; }
+          wait; ls composeApp/build/video | wc -l
+          ffmpeg -loglevel error -framerate 10 -i composeApp/build/video/%05d.png -vf "fade=in:0:5,format=yuv420p" -r 30 -c:v libx264 -crf 20 -preset slow -movflags +faststart nrc-m3ed.mp4
+          ffprobe -v error -show_entries format=duration,size -of csv nrc-m3ed.mp4
+          mkdir stills; for t in 2 7 15 22 28 38 48 58; do ffmpeg -loglevel error -ss $t -i nrc-m3ed.mp4 -frames:v 1 stills/$t.png; done
+      - uses: actions/upload-artifact@v4
+        with: { name: film, path: "nrc-m3ed.mp4\nstills", retention-days: 5 }
