@@ -11,6 +11,7 @@ import com.samsonnjaji.nrc.app.RecordingProgress
 import com.samsonnjaji.nrc.app.RobotsState
 import com.samsonnjaji.nrc.data.platform.AppSettings
 import com.samsonnjaji.nrc.data.platform.NearbyRobot
+import com.samsonnjaji.nrc.data.platform.PairingInvite
 import com.samsonnjaji.nrc.data.platform.ThemeChoice
 import com.samsonnjaji.nrc.domain.mission.FieldMark
 import com.samsonnjaji.nrc.domain.mission.MistakeKind
@@ -94,6 +95,7 @@ class ScreenRenderTest {
         val nearby = listOf(NearbyRobot("rover-01", "raspberrypi", "http://192.168.1.7:8791"), NearbyRobot("arm-02", "lab-pc", "http://192.168.1.9:8791"))
         val states = mapOf(
             "" to frozen, "replay-" to replaying, "recording-" to recording, "eyes-" to eyes, "saved-" to frozen.copy(blackBox = frozen.missions.map { it.copy(id = "bb-${it.id}", name = "Black box, emergency stop", durationMs = 40_000) }), "sparse-" to sparse, "new-" to fresh, "choose-" to choosing,
+            "invite-" to fresh.copy(invite = PairingInvite(AppSettings("https://192.168.1.7:8791", "rover-01"))),
             "nobody-" to fresh.copy(nearby = NearbyState(items = emptyList())),
             "pair-" to fresh.copy(nearby = NearbyState(items = nearby.take(1), error = "That is not the code of rover-01. Check it on the robot.")),
             "several-" to fresh.copy(nearby = NearbyState(items = nearby))

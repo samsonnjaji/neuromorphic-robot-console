@@ -5,15 +5,18 @@ import http.client
 import json
 import os
 import socket
+import ssl
 import tempfile
 import unittest
 from pathlib import Path
 
 from nrc_edge_gateway.black_box import BlackBox
+from nrc_edge_gateway.identity import load_identity, pairing_link, proof
 from nrc_edge_gateway.nearby import PROBE, NearbyServer, pairing_code
 from nrc_edge_gateway.ros2_live import TelemetryPublisher
 
 CODE = "ABCD-2345"
+PROOF = "a7d3360480944f34a8c711d89dbc0b0ebd2755493bf0a1380ecf58a283337775"
 
 
 def snapshot(sequence: int) -> dict:
@@ -112,6 +115,36 @@ class NearbyTests(unittest.TestCase):
         for body in (b"no", b"[]", b'{"robotId":"other","sequence":1,"payload":{}}'):
             self.assertEqual(400, self.request("POST", "/robots/arm-02/telemetry", body)[0], body)
         self.assertEqual(413, self.request("POST", "/robots/arm-02/telemetry", None, **{"Content-Length": "2000000"})[0])
+
+    def test_one_port_serves_encrypted_and_plain_connections(self) -> None:
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        path = Path(folder.name) / "identity.pem"
+        identity = load_identity(path)
+        if identity is None:
+            self.skipTest("openssl is not installed")
+        self.assertEqual(identity.fingerprint, load_identity(path).fingerprint, "apps stay paired after a restart")
+        self.server.identity = identity
+        self.assertEqual(200, self.request("GET", "/robots")[0])
+
+        trust = ssl.create_default_context(cafile=str(path))
+        trust.check_hostname = False
+        silent = socket.create_connection(("127.0.0.1", self.server.port))
+        self.addCleanup(silent.close)
+        secure = http.client.HTTPSConnection("127.0.0.1", self.server.port, timeout=5, context=trust)
+        self.addCleanup(secure.close)
+        for _ in range(2):
+            secure.request("GET", "/api/v1/robots", headers={"Authorization": f"Bearer {CODE}"})
+            response = secure.getresponse()
+            self.assertEqual((200, []), (response.status, json.loads(response.read())))
+
+    def test_the_proof_and_the_link_are_what_the_app_expects(self) -> None:
+        # The app checks the same value in PairingTest.kt.
+        self.assertEqual(PROOF, proof("ABCD2345", "00ff" * 16))
+        self.assertNotEqual(PROOF, proof("ABCD2346", "00ff" * 16))
+        link = pairing_link(CODE, 8791, "ab" * 32, "rover-01")
+        if link is not None:
+            self.assertRegex(link, r"^https://nrc\.sionaglobal\.com/pair/#h=[0-9.]+&p=8791&c=ABCD-2345&f=(ab){32}&r=rover-01$")
 
     def test_the_code_survives_a_restart(self) -> None:
         with tempfile.TemporaryDirectory() as folder:

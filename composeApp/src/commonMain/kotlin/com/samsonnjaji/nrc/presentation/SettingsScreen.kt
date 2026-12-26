@@ -62,7 +62,7 @@ fun SettingsScreen(state: ConsoleState, console: NrcConsole, wide: Boolean) {
         if (problem != null && draft.serverUrl.isNotEmpty()) Problem(problem)
         PrimaryButton("Save and connect", {
             // Another address replaces the server that a nearby robot had set aside.
-            console.applySettings(if (draft.serverUrl == state.settings.serverUrl) draft else draft.copy(server = null))
+            console.applySettings(if (draft.serverUrl == state.settings.serverUrl) draft else draft.copy(server = null, certificate = ""))
         }, enabled = problem == null && draft != state.settings)
     }
 

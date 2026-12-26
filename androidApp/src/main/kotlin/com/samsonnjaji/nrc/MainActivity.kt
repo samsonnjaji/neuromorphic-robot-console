@@ -20,6 +20,8 @@ import com.samsonnjaji.nrc.data.platform.FileDocumentStore
 import com.samsonnjaji.nrc.data.platform.NrcPlatform
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity(), NrcPlatform, BackgroundWatch {
@@ -33,6 +35,9 @@ class MainActivity : ComponentActivity(), NrcPlatform, BackgroundWatch {
 
     private var answered = CompletableDeferred<Boolean>()
     private val askToNotify = registerForActivityResult(ActivityResultContracts.RequestPermission()) { answered.complete(it) }
+
+    private val links = Channel<String>(Channel.CONFLATED)
+    override val openedLinks = links.receiveAsFlow()
 
     override val backgroundWatch get() = this
 
@@ -67,8 +72,15 @@ class MainActivity : ComponentActivity(), NrcPlatform, BackgroundWatch {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // A restored screen still carries the link that first opened it, which was answered already.
+        if (savedInstanceState == null) intent.dataString?.let(links::trySend)
         enableEdgeToEdge()
         setContent { App(this) }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        intent.dataString?.let(links::trySend)
     }
 
     override fun onThemeShown(dark: Boolean) {

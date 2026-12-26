@@ -7,7 +7,7 @@ name = "nrc-edge-gateway"
 version = "1.2.0"
 description = "Read-only ROS 2 telemetry, capture and MCAP ingestion for NRC"
 requires-python = ">=3.12"
-dependencies = ["mcap==1.6.0"]
+dependencies = ["mcap==1.6.0", "segno>=1.6"]
 
 [project.optional-dependencies]
 camera = ["pillow>=10"]

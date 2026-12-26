@@ -1,7 +1,8 @@
 """Shares robots with NRC apps on the same network, without an NRC server.
 
 It answers the apps' search over UDP and serves the read-only part of the Platform API that they need to watch
-a robot. Every request needs the pairing code. The connection is not encrypted, so use it on a trusted network.
+a robot. Every request needs the pairing code. Apps from version 1.3.0 encrypt the connection. Older apps and simple
+senders such as microcontrollers can still use plain http, which others on the same network could read.
 """
 
 from __future__ import annotations
@@ -24,6 +25,7 @@ from typing import Any
 from urllib.parse import unquote
 
 from .black_box import BlackBox
+from .identity import Identity, proof
 from .ros2_live import envelope_for
 
 LOG = logging.getLogger("nrc-edge")
@@ -61,12 +63,15 @@ def pairing_code(path: Path = CODE_FILE) -> str:
 class NearbyServer:
     """Holds the newest snapshot of each robot. Also stands in for TelemetryPublisher when `robot_id` is set."""
 
-    def __init__(self, code: str, robot_id: str | None = None, host: str = "", port: int = PORT, black_box: BlackBox | None = None) -> None:
+    def __init__(self, code: str, robot_id: str | None = None, host: str = "", port: int = PORT, black_box: BlackBox | None = None,
+                 identity: Identity | None = None) -> None:
         if robot_id is not None and not ROBOT_ID.fullmatch(robot_id):
             raise ValueError("a robot ID uses letters, numbers, dots, dashes and underscores")
         self.code = plain_code(code)
         self._robot_id = robot_id
         self.black_box = black_box
+        self.identity = identity
+        self._claim = {"cert": identity.fingerprint, "proof": proof(self.code, identity.fingerprint)} if identity else {}
         self._changed = threading.Condition()
         self._robots: dict[str, tuple[int, dict[str, Any]]] = {}
         self._http = _HttpServer((host, port), _Handler)
@@ -128,7 +133,7 @@ class NearbyServer:
                 if question != PROBE:
                     continue
                 names = {robot["robotId"] for robot in self.robots()} | ({self._robot_id} if self._robot_id else set())
-                answer = {"nrc": 1, "name": socket.gethostname(), "port": self.port, "robots": sorted(names)}
+                answer = {"nrc": 1, "name": socket.gethostname(), "port": self.port, "robots": sorted(names)} | self._claim
                 self._search.sendto(json.dumps(answer).encode(), sender)
             except ConnectionResetError:
                 continue  # Windows reports an app that stopped listening this way.
@@ -142,6 +147,16 @@ class NearbyServer:
 class _HttpServer(ThreadingHTTPServer):
     daemon_threads = True
     nearby: NearbyServer
+
+    def finish_request(self, request: Any, client_address: Any) -> None:
+        # Runs in the connection's own thread, so a silent visitor holds up nobody else.
+        request.settimeout(_Handler.timeout)
+        identity = self.nearby.identity
+        # 0x16 starts every TLS connection and no http request, so one port can serve both.
+        if identity is None or request.recv(1, socket.MSG_PEEK) != b"\x16":
+            return super().finish_request(request, client_address)
+        with identity.context.wrap_socket(request, server_side=True) as encrypted:
+            super().finish_request(encrypted, client_address)
 
     def handle_error(self, request: Any, client_address: Any) -> None:
         LOG.debug("connection from %s ended", client_address, exc_info=True)

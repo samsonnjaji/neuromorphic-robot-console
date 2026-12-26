@@ -83,7 +83,8 @@ private fun NearbyRow(robot: NearbyRobot, chosen: Boolean, pairing: Boolean, cho
         ) {
             Column(Modifier.weight(1f)) {
                 Text(robot.robotId, style = MaterialTheme.typography.titleMedium)
-                Quiet("On ${robot.computer.ifEmpty { "this network" }}, ${robot.url.removePrefix("http://")}")
+                Quiet("On ${robot.computer.ifEmpty { "this network" }}, ${robot.url.substringAfter("://")}")
+                if (robot.certificate == null) Quiet("Not encrypted. Update the NRC program on the robot.")
             }
             if (!chosen) Text("Choose", style = MaterialTheme.typography.labelLarge)
         }

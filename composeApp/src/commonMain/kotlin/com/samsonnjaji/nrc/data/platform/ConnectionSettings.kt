@@ -12,12 +12,17 @@ data class AppSettings(
     /** Empty until the operator chooses a robot. */
     val robotId: String = "",
     val accessToken: String = "",
+    /** The SHA-256 of the certificate of a paired robot. Empty for a server, whose certificate an authority vouches for. */
+    val certificate: String = "",
     val theme: ThemeChoice = ThemeChoice.DARK,
     /** Keep watching and send notifications while the app is not on screen. */
     val alertInBackground: Boolean = false,
     /** The server to return to after watching a nearby robot. */
     val server: AppSettings? = null
 )
+
+/** Choices about this app that stay the same whichever robot or server it watches. */
+fun AppSettings.keepingChoicesOf(other: AppSettings): AppSettings = copy(theme = other.theme, alertInBackground = other.alertInBackground)
 
 private val LOCAL_HOSTS = setOf("localhost", "127.0.0.1", "[::1]", "10.0.2.2")
 /** Addresses that exist only inside a private network. */

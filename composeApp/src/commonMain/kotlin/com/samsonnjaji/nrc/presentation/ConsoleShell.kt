@@ -28,6 +28,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -118,6 +119,16 @@ fun ConsoleShell(state: ConsoleState, console: NrcConsole, startScreen: Screen =
                 }
             }
             if (!wide) FloatingBar(state, console, screen, Modifier.align(Alignment.BottomCenter)) { screen = it }
+            state.invite?.let { invite ->
+                val robot = invite.settings.robotId.ifEmpty { "this robot" }
+                AlertDialog(
+                    onDismissRequest = { console.answerInvite(false) },
+                    title = { Text("Connect to $robot?") },
+                    text = { Text("NRC will show live data from the robot at ${invite.address}. Continue only if you scanned the code on your own robot.") },
+                    confirmButton = { PrimaryButton("Connect", { console.answerInvite(true); screen = Screen.LIVE }) },
+                    dismissButton = { TextButton({ console.answerInvite(false) }) { Text("Cancel") } }
+                )
+            }
             SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = if (wide) 8.dp else 96.dp))
         }
     }

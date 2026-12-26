@@ -13,6 +13,7 @@ from typing import Sequence
 
 from .api_client import NrcApiClient, NrcApiError
 from .black_box import BlackBox
+from .identity import load_identity, pairing_link, print_qr
 from .ingest import NrcMcapIngestor
 from .mcap_inspector import McapInspector, McapValidationError
 from .nearby import NearbyServer, pairing_code
@@ -159,8 +160,13 @@ def build_parser() -> argparse.ArgumentParser:
 
 def _share_nearby(robot_id: str | None, black_box: BlackBox | None) -> NearbyServer:
     code = pairing_code()
-    server = NearbyServer(code, robot_id, black_box=black_box)
+    identity = load_identity()
+    server = NearbyServer(code, robot_id, black_box=black_box, identity=identity)
     print(f"In the NRC app, choose Find robots on this Wi-Fi. Pairing code: {code}", flush=True)
+    link = pairing_link(code, server.port, identity.fingerprint, robot_id) if identity else None
+    # A log file has no use for a picture, and would keep the code in one more place.
+    if link and sys.stdout.isatty():
+        print_qr(link)
     return server
 
 

@@ -5,6 +5,7 @@ import com.samsonnjaji.nrc.api.model.ExperimentRunRecord
 import com.samsonnjaji.nrc.api.model.RobotStatusRecord
 import com.samsonnjaji.nrc.data.platform.AppSettings
 import com.samsonnjaji.nrc.data.platform.NearbyRobot
+import com.samsonnjaji.nrc.data.platform.PairingInvite
 import com.samsonnjaji.nrc.data.telemetry.StreamStats
 import com.samsonnjaji.nrc.domain.mission.FieldMark
 import com.samsonnjaji.nrc.domain.mission.LoadedMission
@@ -66,6 +67,8 @@ data class ConsoleState(
     val experiments: ExperimentsState = ExperimentsState(),
     val robots: RobotsState = RobotsState(),
     val nearby: NearbyState = NearbyState(),
+    /** A scanned QR code that waits for a yes or no. */
+    val invite: PairingInvite? = null,
     /** Recordings the robot saved by itself around an alert, and still holds. */
     val blackBox: List<MissionHeader> = emptyList(),
     val notice: String? = null

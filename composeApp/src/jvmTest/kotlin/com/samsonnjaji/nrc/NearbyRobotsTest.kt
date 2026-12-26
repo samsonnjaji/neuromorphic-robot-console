@@ -27,6 +27,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertNotNull
 
 class NearbyRobotsTest {
     @Test
@@ -93,9 +95,14 @@ class NearbyRobotsTest {
         val robot = console.await { !it.nearby.searching && it.nearby.items?.size == 1 }.nearby.items!!.single()
         println("Found $robot")
         assertEquals("rover-01", robot.robotId)
+        assertNotNull(robot.certificate, "openssl is needed for this test")
+        // Another device that claims the robot's name with its own certificate cannot know the code.
+        console.watchNearby(robot.copy(certificate = "ab".repeat(32)), code)
+        assertContains(console.await { it.nearby.error != null }.nearby.error!!, "not the code")
+        assertFailsWith<Exception> { NrcApiClient(robot.url, code, "ab".repeat(32)).robots() }
 
         console.watchNearby(robot, "ABCD-2222")
-        assertContains(console.await { it.nearby.error != null }.nearby.error!!, "not the code")
+        assertContains(console.await { it.nearby.error != null && !it.nearby.pairing }.nearby.error!!, "not the code")
         assertEquals(home, console.state.value.settings)
 
         console.watchNearby(robot, code.lowercase())

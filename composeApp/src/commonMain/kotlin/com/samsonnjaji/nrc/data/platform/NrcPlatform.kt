@@ -1,5 +1,8 @@
 package com.samsonnjaji.nrc.data.platform
 
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
+
 /** Named text documents private to this app. Implementations throw when a read or write fails. */
 interface DocumentStore {
     suspend fun list(): List<String>
@@ -33,6 +36,9 @@ interface NrcPlatform {
 
     /** Null where the app cannot run in the background, as in a browser. */
     val backgroundWatch: BackgroundWatch? get() = null
+
+    /** Links that opened this app, such as the one in a robot's QR code. */
+    val openedLinks: Flow<String> get() = emptyFlow()
 
     /** The app theme can differ from the device theme, so system icons drawn over the app must follow it. */
     fun onThemeShown(dark: Boolean) = Unit

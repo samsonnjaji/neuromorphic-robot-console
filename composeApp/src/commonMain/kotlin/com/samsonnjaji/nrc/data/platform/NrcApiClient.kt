@@ -12,6 +12,7 @@ import com.samsonnjaji.nrc.domain.robustness.ConditionReport
 import com.samsonnjaji.nrc.domain.robustness.ExperimentSourceType
 import com.samsonnjaji.nrc.domain.transport.TelemetryEnvelope
 import io.ktor.client.HttpClient
+import io.ktor.client.HttpClientConfig
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.HttpTimeoutConfig
 import io.ktor.client.plugins.timeout
@@ -36,10 +37,12 @@ import kotlinx.serialization.json.put
 /** The API answered with an error; [message] is safe to show to the user. */
 class NrcApiException(val status: Int, message: String) : Exception(message)
 
-class NrcApiClient(baseUrl: String, private val token: String = "") {
+class NrcApiClient(baseUrl: String, private val token: String = "", certificate: String = "") {
     private val httpBase = baseUrl.trimEnd('/') + "/api/v1"
     private val socketBase = "ws" + httpBase.removePrefix("http")
-    private val client = HttpClient {
+    private val client = if (certificate.isEmpty()) HttpClient { setUp() } else pinnedHttpClient(certificate) { setUp() }
+
+    private fun HttpClientConfig<*>.setUp() {
         install(WebSockets)
         install(HttpTimeout) {
             requestTimeoutMillis = 15_000

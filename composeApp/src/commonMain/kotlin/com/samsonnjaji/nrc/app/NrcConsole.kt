@@ -5,6 +5,10 @@ import com.samsonnjaji.nrc.data.platform.NearbyRobot
 import com.samsonnjaji.nrc.data.platform.NrcApiClient
 import com.samsonnjaji.nrc.data.platform.NrcApiException
 import com.samsonnjaji.nrc.data.platform.NrcPlatform
+import com.samsonnjaji.nrc.data.platform.keepingChoicesOf
+import com.samsonnjaji.nrc.data.platform.pairingProof
+import com.samsonnjaji.nrc.data.platform.parsePairingLink
+import com.samsonnjaji.nrc.data.platform.plainCode
 import com.samsonnjaji.nrc.data.platform.problem
 import com.samsonnjaji.nrc.data.telemetry.ApiTelemetrySource
 import com.samsonnjaji.nrc.data.telemetry.NrcTelemetrySource
@@ -77,6 +81,11 @@ class NrcConsole(
             connect(settings)
             watchInBackground(settings)
             refreshMissions()
+            platform.openedLinks.collect { link ->
+                val invite = parsePairingLink(link)
+                if (invite == null) notify("This code cannot connect NRC to a robot. Start the robot program again and scan the new code.")
+                else _state.update { it.copy(invite = invite) }
+            }
         }
     }
 
@@ -90,7 +99,7 @@ class NrcConsole(
         attempt("Settings could not be saved") {
             platform.store.write(SETTINGS_FILE, json.encodeToString(settings))
         }
-        if (settings.copy(theme = previous.theme, alertInBackground = previous.alertInBackground) != previous) {
+        if (settings.keepingChoicesOf(previous) != previous) {
             stopRecording()
             connect(settings)
         }
@@ -115,7 +124,7 @@ class NrcConsole(
         api?.close()
         // Saved settings can predate a stricter rule, so they are checked again before anything connects.
         val problem = settings.problem(platform.servedFrom)
-        val client = if (problem == null) NrcApiClient(settings.serverUrl, settings.accessToken) else null
+        val client = if (problem == null) NrcApiClient(settings.serverUrl, settings.accessToken, settings.certificate) else null
         val next = client?.takeIf { settings.robotId.isNotEmpty() }?.let { sourceFor(it, settings.robotId) }
         api = client
         source = next
@@ -209,38 +218,56 @@ class NrcConsole(
 
     /** Checks the code with the robot before anything is saved, so a typing mistake costs nothing. */
     fun watchNearby(robot: NearbyRobot, code: String) {
+        val token = code.filterNot(Char::isWhitespace)
+        pair(AppSettings(serverUrl = robot.url, robotId = robot.robotId, accessToken = token, certificate = robot.certificate.orEmpty()), robot.proof)
+    }
+
+    fun answerInvite(accept: Boolean) {
+        val invite = _state.value.invite ?: return
+        _state.update { it.copy(invite = null) }
+        // The QR code came from the robot's own screen, so its certificate needs no further proof.
+        if (accept) pair(invite.settings, proof = null, scanned = true)
+    }
+
+    private fun pair(robot: AppSettings, proof: String?, scanned: Boolean = false) {
         if (_state.value.nearby.pairing) return
         val current = _state.value.settings
-        val settings = current.copy(
-            serverUrl = robot.url, robotId = robot.robotId, accessToken = code.filterNot(Char::isWhitespace),
-            server = current.server ?: current.takeIf { it.serverUrl.isNotEmpty() }
-        )
+        val settings = robot.copy(server = current.server ?: current.takeIf { it.serverUrl.isNotEmpty() })
+        val name = robot.robotId.ifEmpty { "the robot" }
         if (settings.accessToken.isEmpty() || problemWith(settings) != null) {
             return _state.update { it.copy(nearby = it.nearby.copy(error = "Type the code as the robot shows it, for example ABCD-2345.")) }
         }
         _state.update { it.copy(nearby = it.nearby.copy(pairing = true, error = null)) }
         scope.launch {
-            val client = NrcApiClient(settings.serverUrl, settings.accessToken)
-            val error = try {
-                client.robots()
-                null
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (failure: Exception) {
-                if (failure is NrcApiException && failure.status == 401) "That is not the code of ${robot.robotId}. Check it on the robot."
-                else "${robot.robotId} did not answer. Check that it is still on this network, then search again."
-            } finally {
-                client.close()
-            }
+            val wrongCode = "That is not the code of $name. Check it on the robot."
+            // Without this proof another device could answer the search in the robot's name and receive the code.
+            val proven = robot.certificate.isEmpty() || scanned ||
+                withContext(Dispatchers.Default) { pairingProof(plainCode(robot.accessToken), robot.certificate) } == proof
+            val error = if (!proven) wrongCode else check(settings, name, wrongCode)
             _state.update { it.copy(nearby = it.nearby.copy(pairing = false, error = error)) }
-            if (error == null) applySettings(settings.copy(theme = _state.value.settings.theme))
+            if (error == null) applySettings(settings.keepingChoicesOf(_state.value.settings)) else if (scanned) notify(error)
+        }
+    }
+
+    private suspend fun check(settings: AppSettings, name: String, wrongCode: String): String? {
+        val client = NrcApiClient(settings.serverUrl, settings.accessToken, settings.certificate)
+        return try {
+            client.robots()
+            null
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            if (failure is NrcApiException && failure.status == 401) wrongCode
+            else "$name did not answer. Check that it is still on this network, then search again."
+        } finally {
+            client.close()
         }
     }
 
     /** Leaves the nearby robot for the server that was used before. */
     fun returnToServer() {
         val current = _state.value.settings
-        current.server?.let { applySettings(it.copy(theme = current.theme, alertInBackground = current.alertInBackground)) }
+        current.server?.let { applySettings(it.keepingChoicesOf(current)) }
     }
 
     // endregion
