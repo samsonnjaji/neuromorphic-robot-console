@@ -132,10 +132,11 @@ footer { margin-top: 104px; padding-top: 28px; border-top: 1px solid var(--line)
 <div class="scroll"><table>
   <tr><th>Option</th><th>What NRC shows</th></tr>
   <tr><td><code>--camera-topic</code></td><td>The camera picture, twice a second, from a <code>CompressedImage</code> topic</td></tr>
+  <tr><td><code>--camera-left-topic</code>, <code>--camera-right-topic</code>, <code>--camera-rear-topic</code></td><td>More cameras, small under the main picture</td></tr>
   <tr><td><code>--detections-topic</code></td><td>What the normal camera's model sees</td></tr>
   <tr><td><code>--events-topic</code></td><td>The event camera</td></tr>
   <tr><td><code>--event-detections-topic</code></td><td>What the event camera's model sees, next to the normal one</td></tr>
-  <tr><td><code>--radar-topic</code></td><td>Radar points and whether they come closer, from a <code>RadarScan</code> topic</td></tr>
+  <tr><td><code>--radar-topic</code></td><td>Radar points and whether they come closer, from a <code>RadarScan</code> topic. Use <code>--radar-cloud-topic</code> for a radar that sends a <code>PointCloud2</code></td></tr>
 </table></div>
 <h3>Black box</h3>
 <p>The robot can keep the last 30 seconds and save them by itself when something goes wrong, even if no phone is watching. Add <code>--black-box ~/nrc-black-box</code> to <code>nrc-edge live</code> or <code>nrc-edge nearby</code>. On the same Wi-Fi, the recordings appear in the app under <strong>Missions</strong>.</p>

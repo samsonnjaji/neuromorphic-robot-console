@@ -32,7 +32,7 @@ To build the apps yourself you need JDK 17:
 - **Field test:** tap **Missed it** or **False alarm** while you walk beside the robot, and get a one-page proof report with real counts.
 - **Live:** camera picture, event camera, LiDAR and radar with the driven path, spiking-network activity, detections, readings with 30 seconds of history, and alerts, on the phone also in the background. A value the robot does not report is shown as not reported.
 - **Missions:** record telemetry to the device, replay it with seek and speed control, and exchange missions as files or CSV. The robot's black box saves the 30 seconds before a failure by itself.
-- **Conditions:** label missions as clear, rain, fog, low light or dust, then compare counted mistakes, detections, confidence, LiDAR returns, event rate and inference time. Compare two versions of a model, or a normal with an event camera.
+- **Conditions:** label missions as clear, rain, snow, fog, low light or dust, then compare counted mistakes, detections, confidence, LiDAR returns, event rate and inference time. Compare two versions of a model, or a normal with an event camera.
 - **Datasets:** turn DSEC, ACDC or K-Radar pictures into missions and count mistakes against their labels.
 - **Starters:** Raspberry Pi, ESP32 and the CARLA simulator, without ROS 2.
 - **Experiments:** publish comparisons to a shared server and review past runs.

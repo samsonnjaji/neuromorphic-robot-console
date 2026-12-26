@@ -30,11 +30,13 @@ Name only the topics the robot has. Each option expects one message type:
 | `--battery-topic` | `sensor_msgs/BatteryState` | Battery |
 | `--emergency-stop-topic` | `std_msgs/Bool` | Emergency stop state, true when stopped |
 | `--camera-topic` | `sensor_msgs/CompressedImage` | Camera picture, twice a second |
+| `--camera-left-topic`, `--camera-right-topic`, `--camera-rear-topic` | `sensor_msgs/CompressedImage` | More cameras, small under the main picture |
 | `--detections-topic` | `vision_msgs/Detection2DArray` | Detected objects and confidence |
 | `--camera-info-topic` | `sensor_msgs/CameraInfo` | Adds the direction of each detection |
 | `--events-topic` | `event_camera_msgs/EventPacket` | Event camera and event rate |
 | `--event-detections-topic` | `vision_msgs/Detection2DArray` | Detections of the event camera |
 | `--radar-topic` | `radar_msgs/RadarScan` | Radar points and their speed |
+| `--radar-cloud-topic` | `sensor_msgs/PointCloud2` | The same, for a radar that sends a point cloud |
 | `--inference-latency-ms-topic` | `std_msgs/Float32` | Model inference time in milliseconds |
 | `--cpu-percent-topic` | `std_msgs/Float32` | CPU load |
 | `--snn-topic` | `std_msgs/String` | Spiking layers, as JSON |

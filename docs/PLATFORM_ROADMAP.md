@@ -28,7 +28,7 @@ Watching a ROS 2 robot from a phone is no longer special; several apps do it ([c
 - [x] **Radar** next to LiDAR in the live view.
 - [x] **Datasets and simulator.** Turn DSEC, ACDC or K-Radar sequences into missions and count mistakes against their labels, or watch a CARLA car live ([how](DATASETS.md)).
 - [ ] Run the comparison on full downloads of these datasets and in CARLA.
-- [ ] A label for snow, and radar point clouds.
+- [x] A label for snow, radar point clouds, and left, right and rear cameras.
 
 **Done when:** a team finds a mistake in the field, fixes its model, and shows with NRC that the fix works.
 

@@ -29,6 +29,7 @@ A robot sends snapshots to `POST /api/v1/robots/{robotId}/telemetry`. Clients re
 - **Leave out a value the robot does not measure.** Never send a placeholder such as 0 or 100. Clients show a missing value as "Not reported".
 - `detections: []` means that a detector is running and sees nothing. Leave the field out when there is no detector.
 - `cameraJpeg` is a small JPEG picture in base64, up to 480 × 360. Send it only in the snapshot that has a new picture, about twice a second.
+- `otherCameras` are new pictures of up to four more cameras, each with a `name` such as `Left`. The rules of `cameraJpeg` apply to each of them.
 - `eventDetections` are the detections of the event camera, separate from `detections` of the normal camera.
 - `radar` points have an angle, a distance and, if measured, a speed along the line of sight. A negative speed comes closer.
 - Units are part of the field names. Angles are in radians unless the name says degrees. Positive LiDAR angles are to the left, as in ROS. A positive detection bearing is to the right.
@@ -39,7 +40,7 @@ A robot sends snapshots to `POST /api/v1/robots/{robotId}/telemetry`. Clients re
 
 Clients reconnect with growing delays, count missed sequence numbers, and mark a stream as stale when it stops.
 
-A server before version 1.3.0 refuses `cameraJpeg`, `eventDetections` and `radar`, so update the server before the robot.
+A server before version 1.3.0 refuses `cameraJpeg`, `eventDetections` and `radar`, so update the server before the robot. A server up to version 1.3.0 refuses `otherCameras`.
 
 ## Commands
 

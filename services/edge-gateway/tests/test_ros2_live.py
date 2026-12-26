@@ -4,6 +4,7 @@ import base64
 import io
 import json
 import math
+import struct
 import threading
 import unittest
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -73,6 +74,18 @@ class SnapshotTests(unittest.TestCase):
         self.assertLessEqual(len(points), MAX_LIDAR_POINTS)
         nearest = min(points, key=lambda point: point["distanceMeters"])
         self.assertEqual({"angleRadians": 5.03, "distanceMeters": 0.4}, nearest)
+
+    def test_a_radar_point_cloud_is_read(self) -> None:
+        fields = [Msg(name=name, offset=offset, datatype=7) for name, offset in (("x", 0), ("y", 4), ("z", 8), ("velocity", 12), ("intensity", 16))]
+        rows = [(3.0, 4.0, 0.0, -1.5, 5.0), (10.0, 0.0, 0.0, float("nan"), 9.0), (float("nan"), 0.0, 0.0, 0.0, 99.0)]
+        data = b"".join(struct.pack("<5f", *row) for row in rows)
+        cloud = Msg(fields=fields, data=data, height=1, width=3, point_step=20, row_step=60, is_bigendian=False)
+        self.snapshot.update("radar-cloud", cloud)
+        self.assertEqual(
+            [{"angleRadians": 0.0, "distanceMeters": 10.0}, {"angleRadians": 0.9273, "distanceMeters": 5.0, "speedMps": -1.5}], self.payload()["radar"]
+        )
+        with self.assertLogs("nrc-edge", "WARNING"):
+            self.snapshot.update("radar-cloud", Msg(fields=[], data=b"", height=0, width=0, point_step=20, row_step=0, is_bigendian=False))
 
     def test_radar_keeps_the_strongest_returns(self) -> None:
         returns = [Msg(range=5.0, azimuth=0.1, doppler_velocity=0.0, amplitude=1.0)] * 300

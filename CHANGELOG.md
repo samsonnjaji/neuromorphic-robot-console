@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+Update the server and the apps before you use the snow label or more cameras. Version 1.3.0 cannot read them.
+
+### Added
+
+- **More cameras.** Left, right and rear pictures appear under the main one, live and in replay.
+- A label for **snow**.
+- Radar that sends a ROS point cloud, with `--radar-cloud-topic`.
+- `nrc-edge dataset` reads more cameras and K-Radar's radar point clouds, and matches K-Radar's sensors by its label files.
+
+### Fixed
+
+- The CARLA starter gave up too early on a slow computer.
+
 ## 1.3.0
 
 Update the server before the robots. An older server refuses the new camera and radar readings.

@@ -13,6 +13,7 @@ import json
 import logging
 import math
 import ssl
+import struct
 import threading
 import time
 from collections import deque
@@ -39,6 +40,7 @@ CAMERAS = {"camera": None, "camera-left": "Left", "camera-right": "Right", "came
 TOPICS = {
     "scan": ("sensor_msgs/msg/LaserScan", "LiDAR returns"),
     "radar": ("radar_msgs/msg/RadarScan", "radar returns with their speed"),
+    "radar-cloud": ("sensor_msgs/msg/PointCloud2", "radar returns, for a radar that sends a point cloud"),
     "odom": ("nav_msgs/msg/Odometry", "position, heading and speed"),
     "imu": ("sensor_msgs/msg/Imu", "acceleration and turn rate"),
     "battery": ("sensor_msgs/msg/BatteryState", "battery charge"),
@@ -130,7 +132,7 @@ class TelemetrySnapshot:
             "eventRateHz": event_rate if "events" in fresh else None,
             "imu": imu.get("reading"),
             "lidar": fresh.get("scan"),
-            "radar": fresh.get("radar"),
+            "radar": fresh.get("radar", fresh.get("radar-cloud")),
             "events": fresh["events"]["samples"] if "events" in fresh else None,
             "snnLayers": fresh.get("snn"),
             "detections": self._detections(fresh, "detections"),
@@ -189,6 +191,34 @@ class TelemetrySnapshot:
             if distance is None or angle is None or distance < 0:
                 continue
             points.append({"angleRadians": angle, "distanceMeters": distance} | ({} if speed is None else {"speedMps": speed}))
+        return points
+
+    @staticmethod
+    def _from_radar_cloud(message: Any) -> list[dict[str, float]] | None:
+        fields = {field.name: field for field in message.fields if field.datatype in (7, 8)}  # FLOAT32 and FLOAT64
+
+        def reader(*names: str) -> Callable[[int], float] | None:
+            field = next((fields[name] for name in names if name in fields), None)
+            if field is None:
+                return None
+            number = struct.Struct((">" if message.is_bigendian else "<") + ("f" if field.datatype == 7 else "d"))
+            return lambda start: number.unpack_from(data, start + field.offset)[0]
+
+        data = bytes(message.data)
+        x, y = reader("x"), reader("y")
+        # Drivers do not agree on these names.
+        speed, strength = reader("velocity", "doppler", "doppler_velocity", "v"), reader("intensity", "power", "snr", "rcs")
+        if x is None or y is None:
+            LOG.warning("ignored a radar point cloud without x and y")
+            return None
+        starts = [row * message.row_step + column * message.point_step for row in range(message.height) for column in range(message.width)]
+        starts = [start for start in starts if math.isfinite(x(start)) and math.isfinite(y(start))]
+        starts.sort(key=lambda start: -strength(start) if strength else math.hypot(x(start), y(start)))
+        points = []
+        for start in starts[:MAX_RADAR_POINTS]:
+            point = {"angleRadians": round(math.atan2(y(start), x(start)), 4), "distanceMeters": round(math.hypot(x(start), y(start)), 3)}
+            moving = _finite(speed(start), 2) if speed else None
+            points.append(point if moving is None else point | {"speedMps": moving})
         return points
 
     @staticmethod

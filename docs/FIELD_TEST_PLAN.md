@@ -37,7 +37,7 @@ Start with the rover alone. Add the event camera next, because comparing two kin
 
 Check before you buy:
 
-- **Software.** NRC reads the event camera as `event_camera_msgs/EventPacket` and radar as `radar_msgs/RadarScan`. Ask whether the driver sends these. Many radar drivers send a point cloud, which NRC does not read yet.
+- **Software.** NRC reads the event camera as `event_camera_msgs/EventPacket` and radar as `radar_msgs/RadarScan` or `sensor_msgs/PointCloud2`. Ask whether the driver sends these.
 - **Radio law.** In Japan a radio device, including a 60 GHz radar, needs Japanese certification (the 技適 mark) or a special exemption before you turn it on.
 - **Stopping.** The rover needs its own stop button. NRC cannot stop a robot.
 
