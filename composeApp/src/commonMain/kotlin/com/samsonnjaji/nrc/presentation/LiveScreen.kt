@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -34,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import com.samsonnjaji.nrc.app.ConsoleState
 import com.samsonnjaji.nrc.app.LinkStatus
 import com.samsonnjaji.nrc.app.NrcConsole
+import com.samsonnjaji.nrc.app.eventRate
 import com.samsonnjaji.nrc.app.fixed
 import com.samsonnjaji.nrc.domain.health.AlertSeverity
 import com.samsonnjaji.nrc.domain.health.evaluateAlerts
@@ -185,6 +187,8 @@ private fun PicturePanel(frames: List<RobotTelemetry>, latest: RobotTelemetry, m
                     Quiet(camera.name)
                 }
             }
+            // One or two more cameras stay smaller than the main picture.
+            repeat(3 - others.size) { Spacer(Modifier.weight(1f)) }
         }
     }
 }
@@ -300,5 +304,3 @@ private fun ReadingsPanel(frames: List<RobotTelemetry>, latest: RobotTelemetry, 
         latest.imu?.let { Quiet("Acceleration ${it.accelerationX.fixed(2)}, ${it.accelerationY.fixed(2)}, ${it.accelerationZ.fixed(2)} m/s²") }
     }
 }
-
-private fun eventRate(perSecond: Int): String = if (perSecond < 1000) "$perSecond" else "${(perSecond / 1000f).fixed(1)}k"

@@ -2,6 +2,7 @@ package com.samsonnjaji.nrc
 
 import com.samsonnjaji.nrc.app.LinkStatus
 import com.samsonnjaji.nrc.app.STALE_AFTER_MS
+import com.samsonnjaji.nrc.app.eventRate
 import com.samsonnjaji.nrc.app.fixed
 import com.samsonnjaji.nrc.app.formatTimestamp
 import com.samsonnjaji.nrc.app.linkStatus
@@ -63,6 +64,7 @@ class ConsoleRulesTest {
         assertEquals("0.00", (-0.001f).fixed(2))
         assertEquals("12", 12.4f.fixed(0))
         assertEquals("no data", Float.NaN.fixed(1))
+        assertEquals(listOf("950", "26.0k", "9.7M"), listOf(950, 26_000, 9_694_577).map(::eventRate))
         assertEquals("1970-01-01 00:00 UTC", formatTimestamp(0))
     }
 }

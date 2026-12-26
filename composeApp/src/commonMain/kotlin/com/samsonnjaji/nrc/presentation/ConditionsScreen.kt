@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import com.samsonnjaji.nrc.app.ConsoleState
 import com.samsonnjaji.nrc.app.LinkStatus
 import com.samsonnjaji.nrc.app.NrcConsole
+import com.samsonnjaji.nrc.app.eventRate
 import com.samsonnjaji.nrc.app.fixed
 import com.samsonnjaji.nrc.domain.robustness.ConditionReport
 import com.samsonnjaji.nrc.domain.robustness.ConditionRow
@@ -196,7 +197,7 @@ private fun ReportList(rows: List<ConditionRow>) {
                         row.meanConfidence?.let { "Mean confidence ${it.percent()}" },
                         row.detectionsPerFrame?.let { "${it.fixed(1)} detections per frame" },
                         row.meanLidarReturns?.let { "$it LiDAR returns" },
-                        row.meanEventRateHz?.let { "$it events/s" },
+                        row.meanEventRateHz?.let { "${eventRate(it)} events/s" },
                         row.meanLatencyMs?.let { "${it.fixed(1)} ms inference" }
                     ).joinToString().ifEmpty { "The robot reported no perception data." }
                 )
