@@ -23,8 +23,10 @@ import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathMeasure
+import androidx.compose.ui.graphics.PointMode
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -35,8 +37,10 @@ import androidx.compose.ui.unit.dp
 import com.samsonnjaji.nrc.app.ConsoleState
 import com.samsonnjaji.nrc.domain.model.Detection
 import com.samsonnjaji.nrc.domain.model.RobotTelemetry
+import kotlin.io.encoding.Base64
 import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.hypot
 import kotlin.math.sin
 import kotlin.random.Random
 
@@ -76,22 +80,39 @@ fun EventScope(frames: List<RobotTelemetry>, modifier: Modifier = Modifier, aspe
     }
 }
 
+/** A point of a 3D LiDAR scan in metres; [share] is its height, from 0 on the ground to 1 at [CLOUD_HEIGHT] and above. */
+class CloudPoint(val ahead: Float, val left: Float, val share: Float)
+
+private const val CLOUD_HEIGHT = 4f
+
+/** Reads a scan of [RobotTelemetry.lidarCloud]. A scan that cannot be read has no points. */
+fun lidarCloud(base64: String): List<CloudPoint> {
+    val bytes = runCatching { Base64.decode(base64) }.getOrNull() ?: return emptyList()
+    fun metres(at: Int) = ((bytes[at].toInt() and 0xFF) or (bytes[at + 1].toInt() shl 8)) / 100f
+    val starts = (0..bytes.size - 6 step 6).toList()
+    // A few stray points lie below the road.
+    val ground = starts.map { metres(it + 4) }.sorted().getOrNull(starts.size / 20) ?: return emptyList()
+    return starts.map { CloudPoint(metres(it), metres(it + 2), ((metres(it + 4) - ground) / CLOUD_HEIGHT).coerceIn(0f, 1f)) }
+}
+
 /** Range scan around the robot with the direction of travel up, plus the path driven in the last 30 seconds. */
 @Composable
-fun RangeScope(frames: List<RobotTelemetry>, modifier: Modifier = Modifier) {
+fun RangeScope(frames: List<RobotTelemetry>, cloud: List<CloudPoint> = emptyList(), modifier: Modifier = Modifier) {
     val c = colors
     val latest = frames.lastOrNull()
     val nearest = latest?.lidar?.minOfOrNull { it.distanceMeters }
     val measurer = rememberTextMeasurer()
     val ringLabel = MaterialTheme.typography.labelSmall.copy(color = c.quiet)
-    val description = "LiDAR scan: " + (nearest?.let { "nearest return ${it.fixedMeters()} away" } ?: "no returns") +
+    // Most of a 3D scan is near; its few far points would shrink everything else.
+    val cloudReach = remember(cloud) { cloud.map { hypot(it.ahead, it.left) }.sorted().getOrNull(cloud.size * 19 / 20) }
+    val description = "LiDAR scan: " + (nearest?.let { "nearest return ${it.fixedMeters()} away" } ?: if (cloud.isEmpty()) "no returns" else "${cloud.size} returns seen from above") +
         (latest?.radar?.minOfOrNull { it.distanceMeters }?.let { ". Radar: nearest return ${it.fixedMeters()} away" } ?: "")
     Canvas(
         modifier.fillMaxWidth().aspectRatio(1f).clipToBounds()
             .semantics { contentDescription = description }
     ) {
         if (latest == null) return@Canvas
-        val range = ((latest.lidar.map { it.distanceMeters } + latest.radar.map { it.distanceMeters }).maxOrNull() ?: 4f).coerceIn(2f, if (latest.radar.isEmpty()) 30f else 120f) * 1.05f
+        val range = ((latest.lidar.map { it.distanceMeters } + latest.radar.map { it.distanceMeters } + listOfNotNull(cloudReach)).maxOrNull() ?: 4f).coerceIn(2f, if (latest.radar.isEmpty()) 30f else 120f) * 1.05f
         val scale = size.minDimension / 2f / range
         val ringStep = listOf(1, 2, 5, 10, 20, 50).first { range / it <= 5f }
         var ring = ringStep
@@ -102,8 +123,14 @@ fun RangeScope(frames: List<RobotTelemetry>, modifier: Modifier = Modifier) {
             ring += ringStep
         }
 
+        // Low points first, so walls and trees stay visible above the ground. With radar, its colours mean speed.
+        cloud.groupBy { (it.share * 7).toInt() }.entries.sortedBy { it.key }.forEach { (height, points) ->
+            val places = points.map { Offset(center.x - it.left * scale, center.y - it.ahead * scale) }
+            drawPoints(places, PointMode.Points, if (latest.radar.isEmpty()) lerp(c.off, c.on, height / 7f) else c.quiet, 1.4.dp.toPx())
+        }
+
         val outline = Path()
-        latest.lidar.forEachIndexed { index, point ->
+        if (cloud.isEmpty()) latest.lidar.forEachIndexed { index, point ->
             // Robot frame: angle zero is ahead and angles grow to the left; ahead is up on screen.
             val at = Offset(
                 center.x - sin(point.angleRadians) * point.distanceMeters * scale,

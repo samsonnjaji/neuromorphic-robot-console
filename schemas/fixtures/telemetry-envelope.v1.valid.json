@@ -50,6 +50,8 @@
         "polarity": 1
       }
     ],
+    "eventPicture": "iVBORw0KGgo=",
+    "lidarCloud": "LAEAAGr/",
     "imu": {
       "accelerationX": 0.02,
       "accelerationY": -0.01,

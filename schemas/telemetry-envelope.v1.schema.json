@@ -143,6 +143,19 @@
           "maxLength": 400000,
           "description": "A small camera picture. Send each picture once; leave the field out of snapshots without a new picture."
         },
+        "eventPicture": {
+          "type": "string",
+          "contentEncoding": "base64",
+          "contentMediaType": "image/png",
+          "maxLength": 400000,
+          "description": "All events of about 33 ms as a picture, drawn like Metavision's frame generator. Send each picture once."
+        },
+        "lidarCloud": {
+          "type": "string",
+          "contentEncoding": "base64",
+          "maxLength": 400000,
+          "description": "All points of a 3D LiDAR scan: for each point three little-endian signed 16-bit numbers, the centimetres ahead, to the left and up. Send each scan once."
+        },
         "otherCameras": {
           "type": "array",
           "maxItems": 4,

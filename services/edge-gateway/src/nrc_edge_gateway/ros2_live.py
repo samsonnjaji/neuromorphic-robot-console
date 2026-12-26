@@ -21,6 +21,8 @@ from dataclasses import dataclass
 from typing import Any, Callable, Iterable
 from urllib.parse import quote, urlsplit
 
+from .pictures import EventPicture, point_cloud
+
 LOG = logging.getLogger("nrc-edge")
 
 STALE_AFTER_SECONDS = 2.0
@@ -39,6 +41,7 @@ CAMERAS = {"camera": None, "camera-left": "Left", "camera-right": "Right", "came
 # option name -> (ROS message type, what it feeds)
 TOPICS = {
     "scan": ("sensor_msgs/msg/LaserScan", "LiDAR returns"),
+    "lidar-cloud": ("sensor_msgs/msg/PointCloud2", "all points of a 3D LiDAR"),
     "radar": ("radar_msgs/msg/RadarScan", "radar returns with their speed"),
     "radar-cloud": ("sensor_msgs/msg/PointCloud2", "radar returns, for a radar that sends a point cloud"),
     "odom": ("nav_msgs/msg/Odometry", "position, heading and speed"),
@@ -80,8 +83,10 @@ class TelemetrySnapshot:
         self._values: dict[str, tuple[float, Any]] = {}
         self._event_counts: deque[tuple[float, int]] = deque()
         self.event_decoder: Any = None
-        self._camera_due = dict.fromkeys(CAMERAS, -math.inf)
-        self._camera_sent: dict[str, Any] = {}
+        self._event_picture: tuple[tuple[int, int], EventPicture] | None = None
+        self._event_png: str | None = None
+        self._due: dict[str, float] = {}
+        self._sent: dict[str, Any] = {}
 
     def update(self, source: str, message: Any) -> None:
         """Converts one ROS message. A message that cannot be used is dropped, never guessed at."""
@@ -113,9 +118,11 @@ class TelemetrySnapshot:
                 self._event_counts.popleft()
             event_rate = sum(count for _, count in self._event_counts)
             # Each picture is sent once, so faster snapshots and recordings stay small.
-            pictures = {source: fresh[source] for source in CAMERAS if source in fresh}
-            new_pictures = {source: picture for source, picture in pictures.items() if picture is not self._camera_sent.get(source)}
-            self._camera_sent = pictures
+            pictures = {source: fresh[source] for source in (*CAMERAS, "lidar-cloud") if source in fresh}
+            if "events" in fresh:
+                pictures["events"] = fresh["events"]["picture"]
+            new_pictures = {source: picture for source, picture in pictures.items() if picture is not self._sent.get(source)}
+            self._sent = pictures
 
         if not fresh.keys() - {"camera-info"}:
             return None
@@ -132,8 +139,10 @@ class TelemetrySnapshot:
             "eventRateHz": event_rate if "events" in fresh else None,
             "imu": imu.get("reading"),
             "lidar": fresh.get("scan"),
+            "lidarCloud": new_pictures.pop("lidar-cloud", None),
             "radar": fresh.get("radar", fresh.get("radar-cloud")),
             "events": fresh["events"]["samples"] if "events" in fresh else None,
+            "eventPicture": new_pictures.pop("events", None),
             "snnLayers": fresh.get("snn"),
             "detections": self._detections(fresh, "detections"),
             "eventDetections": self._detections(fresh, "event-detections"),
@@ -180,6 +189,24 @@ class TelemetrySnapshot:
                 angle = message.angle_min + nearest[1] * message.angle_increment + self._scan_yaw
                 points.append({"angleRadians": round(angle, 4), "distanceMeters": round(nearest[0], 3)})
         return points
+
+    def _from_lidar_cloud(self, message: Any) -> str | None:
+        if not self._is_due("lidar-cloud"):
+            return None
+        import numpy
+
+        offsets = {field.name: field.offset for field in message.fields if field.datatype == 7}  # FLOAT32, as every LiDAR driver sends
+        if not {"x", "y", "z"} <= offsets.keys():
+            LOG.warning("ignored a LiDAR point cloud without x, y and z")
+            return None
+        kind = (">" if message.is_bigendian else "<") + "f4"
+        axes = [
+            numpy.ndarray((message.height, message.width), kind, bytes(message.data), offsets[axis], (message.row_step, message.point_step)).ravel()
+            for axis in "xyz"
+        ]
+        x, y, z = axes
+        turn, side = math.cos(self._scan_yaw), math.sin(self._scan_yaw)
+        return point_cloud(numpy.stack([x * turn - y * side, x * side + y * turn, z], axis=1))
 
     @staticmethod
     def _from_radar(message: Any) -> list[dict[str, float]]:
@@ -286,11 +313,16 @@ class TelemetrySnapshot:
 
     _from_event_detections = _from_detections
 
-    def _picture(self, source: str, message: Any) -> str | None:
+    def _is_due(self, source: str) -> bool:
         now = self._clock()
-        if now < self._camera_due[source]:
+        if now < self._due.get(source, -math.inf):
+            return False
+        self._due[source] = now + CAMERA_INTERVAL_SECONDS
+        return True
+
+    def _picture(self, source: str, message: Any) -> str | None:
+        if not self._is_due(source):
             return None
-        self._camera_due[source] = now + CAMERA_INTERVAL_SECONDS
         from PIL import Image
 
         try:
@@ -312,6 +344,11 @@ class TelemetrySnapshot:
         # The packets are compressed by the camera driver; ROS supplies the matching decoder.
         self.event_decoder.decode(message)
         events = self.event_decoder.get_cd_events()
+        if self._event_picture is None or self._event_picture[0] != (width, height):
+            self._event_picture = (width, height), EventPicture(width, height)
+        self._event_picture[1].add(*(events[field] for field in "xypt"))
+        if self._is_due("events"):
+            self._event_png = self._event_picture[1].png()
         step = max(1, math.ceil(len(events) / MAX_EVENTS))
         samples = [
             {
@@ -321,7 +358,7 @@ class TelemetrySnapshot:
             }
             for event in events[::step]
         ]
-        return {"count": len(events), "samples": samples}
+        return {"count": len(events), "samples": samples, "picture": self._event_png}
 
     @staticmethod
     def _from_snn(message: Any) -> list[dict[str, Any]] | None:
@@ -446,11 +483,11 @@ def run_live(options: Ros2LiveOptions, publisher: Any, observe: Callable[[dict[s
         except ImportError as failure:
             raise Ros2LiveError("event_camera_py is not installed; install ros-$ROS_DISTRO-event-camera-py") from failure
         snapshot.event_decoder = Decoder()
-    if CAMERAS.keys() & options.topics.keys():
+    if (CAMERAS.keys() | {"events"}) & options.topics.keys():
         try:
             import PIL.Image  # noqa: F401
         except ImportError as failure:
-            raise Ros2LiveError("Pillow is not installed; install python3-pil to send the camera picture") from failure
+            raise Ros2LiveError("Pillow is not installed; install python3-pil to send pictures") from failure
     # Best effort and depth 1 accept every publisher and always deliver the newest reading.
     newest = QoSProfile(depth=1, reliability=ReliabilityPolicy.BEST_EFFORT)
     # Every event packet counts towards the event rate, so they queue instead of replacing each other.

@@ -39,6 +39,8 @@ import org.jetbrains.skia.Rect
 import org.jetbrains.skia.Surface
 import java.io.File
 import kotlin.io.encoding.Base64
+import kotlin.math.cos
+import kotlin.math.sin
 import kotlin.test.Test
 import kotlin.test.assertTrue
 
@@ -90,8 +92,13 @@ class ScreenRenderTest {
             val rows = report.rows.map { it.copy(checkedMissionCount = 1, checkedDurationMs = 60_000, missed = 4, falseAlarms = 1, eventCamera = EventCameraRow(80, 1f, 1, 1, 2f)) }
             report.copy(rows = rows, models = listOf("yolo 1", "yolo 2"), comparison = ModelComparison("yolo 1", "yolo 2", rows.map { ModelChange(it, it.copy(missed = 1)) }))
         })
+        // Rings on the ground and one wall on the left.
+        val scan = Base64.encode((0 until 6_000).flatMap { i ->
+            val point = if (i % 4 == 0) listOf(i / 5 - 600, 900, i % 500) else (300 + i % 9 * 200).let { ring -> listOf((ring * cos(i * 0.01)).toInt(), (ring * sin(i * 0.01)).toInt(), -170) }
+            point.flatMap { listOf(it.toByte(), (it shr 8).toByte()) }
+        }.toByteArray())
         val cameras = frozen.copy(liveFrames = frozen.liveFrames.map { frame ->
-            frame.copy(cameraJpeg = picture, otherCameras = listOf("Left", "Right", "Rear").map { NamedPicture(it, picture) })
+            frame.copy(cameraJpeg = picture, eventPicture = picture, lidarCloud = scan, otherCameras = listOf("Left", "Right", "Rear").map { NamedPicture(it, picture) })
         })
         val fresh = ConsoleState(AppSettings(), link = LinkStatus.NOT_SET_UP)
         val choosing = fresh.copy(

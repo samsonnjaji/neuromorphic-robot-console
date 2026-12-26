@@ -87,5 +87,9 @@ data class RobotTelemetry(
     val lidar: List<LidarPoint> = emptyList(),
     val radar: List<RadarPoint> = emptyList(),
     val events: List<EventSample> = emptyList(),
+    /** All events of about 33 ms as a PNG in base64, present only in the snapshot that carries a new picture. */
+    val eventPicture: String? = null,
+    /** A new scan of a 3D LiDAR in base64: centimetres ahead, to the left and up, each a little-endian 16-bit number. */
+    val lidarCloud: String? = null,
     val imu: ImuReading? = null
 )

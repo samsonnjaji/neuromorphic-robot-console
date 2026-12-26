@@ -57,6 +57,9 @@ class CarlaTests(unittest.TestCase):
         self.readings.lidar(types.SimpleNamespace(raw_data=points.tobytes()))
         found = sorted((round(p["angleRadians"], 2), p["distanceMeters"]) for p in self.readings.take()["lidar"])
         self.assertEqual([(-round(math.pi / 2, 2), 5.0), (0.0, 3.0)], [(a + 0.0, d) for a, d in found])
+        self.readings.lidar(types.SimpleNamespace(raw_data=points.tobytes()))
+        cloud = numpy.frombuffer(base64.b64decode(self.readings.take()["lidarCloud"]), "<i2").reshape(-1, 3)
+        self.assertEqual([[0, -500, 0], [300, 0, 0], [100, 0, -200]], cloud.tolist(), "the road belongs to the scan")
         seen = [types.SimpleNamespace(azimuth=0.3, altitude=altitude, depth=20.0, velocity=-4.0) for altitude in (0.0, -0.2)]
         self.readings.radar(seen)
         self.assertNotIn("radar", self.readings.take())
@@ -73,6 +76,8 @@ class CarlaTests(unittest.TestCase):
         for seconds in (5.0, 5.5):
             self.readings.events(types.SimpleNamespace(raw_data=packet.tobytes(), width=480, height=270, timestamp=seconds))
         values = self.readings.take()
+        with Image.open(io.BytesIO(base64.b64decode(values["eventPicture"]))) as picture:
+            self.assertEqual([(1, (255, 255, 255)), (480 * 270 - 1, (30, 37, 52))], sorted(picture.convert("RGB").getcolors()))
         self.assertEqual((2_000, 200, {"x": 0.5, "y": 0.5, "polarity": 1}), (values["eventRateHz"], len(values["events"]), values["events"][0]))
 
 

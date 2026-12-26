@@ -212,9 +212,11 @@ private const val PICTURE_STALE_MS = 3_000L
 private fun CameraPanel(frames: List<RobotTelemetry>, latest: RobotTelemetry, modifier: Modifier = Modifier) {
     val rate = latest.eventRateHz
     Panel("Event camera", modifier, aside = rate?.let { "${eventRate(it)} events/s" }, instrument = true) {
-        if (rate == null && latest.events.isEmpty()) return@Panel Quiet("This robot does not report an event camera.")
-        EventScope(frames)
+        if (rate == null && latest.events.isEmpty() && frames.none { it.eventPicture != null }) return@Panel Quiet("This robot does not report an event camera.")
+        val picture = frames.lastOrNull { it.eventPicture != null }
+        if (picture == null) EventScope(frames) else CameraPicture(picture.eventPicture!!, picture.timestampMs, latest, "What the event camera sees")
         if (latest.detections?.any { it.bearingDegrees != null } == true) BearingTape(latest.detections.orEmpty())
+        if (picture != null) return@Panel Quiet("White is getting brighter, blue is getting darker.")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
             Text("■ Getting brighter", color = colors.on, style = MaterialTheme.typography.bodySmall)
             Text("■ Getting darker", color = colors.off, style = MaterialTheme.typography.bodySmall)
@@ -264,9 +266,18 @@ private fun bearing(degrees: Int): String = when {
 @Composable
 private fun RangePanel(frames: List<RobotTelemetry>, latest: RobotTelemetry, modifier: Modifier = Modifier) {
     val hasPath = latest.xMeters != null && latest.yMeters != null && latest.headingRadians != null
-    Panel(if (latest.radar.isEmpty()) "LiDAR and path" else "Radar, LiDAR and path", modifier, aside = if (latest.lidar.isEmpty()) null else "${latest.lidar.size} returns", instrument = true) {
-        if (latest.lidar.isEmpty() && latest.radar.isEmpty() && !hasPath) return@Panel Quiet("This robot does not report LiDAR or odometry.")
-        RangeScope(frames)
+    val scan = frames.lastOrNull { it.lidarCloud != null && latest.timestampMs - it.timestampMs <= PICTURE_STALE_MS }?.lidarCloud
+    val cloud = remember(scan) { scan?.let(::lidarCloud).orEmpty() }
+    val returns = if (cloud.isEmpty()) latest.lidar.size else cloud.size
+    Panel(if (latest.radar.isEmpty()) "LiDAR and path" else "Radar, LiDAR and path", modifier, aside = if (returns == 0) null else "$returns returns", instrument = true) {
+        if (returns == 0 && latest.radar.isEmpty() && !hasPath) return@Panel Quiet("This robot does not report LiDAR or odometry.")
+        RangeScope(frames, cloud)
+        if (cloud.isNotEmpty() && latest.radar.isEmpty()) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                Text("■ Ground", color = colors.off, style = MaterialTheme.typography.bodySmall)
+                Text("■ 4 m higher", color = colors.on, style = MaterialTheme.typography.bodySmall)
+            }
+        }
         if (latest.radar.isNotEmpty()) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                 Text("■ Radar, coming closer", color = colors.on, style = MaterialTheme.typography.bodySmall)

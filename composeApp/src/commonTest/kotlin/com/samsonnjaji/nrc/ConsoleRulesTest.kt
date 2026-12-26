@@ -11,6 +11,7 @@ import com.samsonnjaji.nrc.data.platform.problem
 import com.samsonnjaji.nrc.data.telemetry.missedBetween
 import com.samsonnjaji.nrc.data.telemetry.reconnectDelayMs
 import com.samsonnjaji.nrc.data.transport.TelemetryConnectionState
+import com.samsonnjaji.nrc.presentation.lidarCloud
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -55,6 +56,16 @@ class ConsoleRulesTest {
         assertEquals(0, missedBetween(5, 6))
         assertEquals(3, missedBetween(5, 9))
         assertEquals(0, missedBetween(1_798_000_000_000_000, 1_798_000_000_100_000))
+    }
+
+    @Test
+    fun aLidarScanIsReadInMetres() {
+        // 3 m ahead, 1.5 m to the right, 1.7 m below the sensor; then the same place 2 m higher.
+        val scan = lidarCloud("LAFq/1b/LAFq/x4A")
+        assertEquals(listOf(3f to -1.5f, 3f to -1.5f), scan.map { it.ahead to it.left })
+        assertEquals(listOf(0f, 0.5f), scan.map { it.share })
+        assertEquals(emptyList(), lidarCloud("not a scan"))
+        assertEquals(emptyList(), lidarCloud(""))
     }
 
     @Test

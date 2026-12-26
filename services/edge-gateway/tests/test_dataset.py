@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import base64
+import io
 import json
 import tempfile
 import unittest
@@ -83,6 +85,7 @@ class DatasetTests(unittest.TestCase):
             count = 150_000  # one event each microsecond
             file["t_offset"] = start
             file["ms_to_idx"] = numpy.arange(151) * 1000
+            file["events/t"] = numpy.arange(count, dtype="u4")
             file["events/x"] = numpy.full(count, 320, "u2")
             file["events/y"] = numpy.full(count, 120, "u2")
             file["events/p"] = (numpy.arange(count) >= 50_000).astype("u1")
@@ -95,6 +98,9 @@ class DatasetTests(unittest.TestCase):
         self.assertEqual([1_000_000] * 3, [frame["telemetry"]["eventRateHz"] for frame in frames])
         self.assertEqual({"x": 0.5, "y": 0.25, "polarity": -1}, frames[0]["telemetry"]["events"][-1])
         self.assertEqual(1, frames[1]["telemetry"]["events"][0]["polarity"])
+        self.assertNotIn("eventPicture", frames[0]["telemetry"], "no event came before the first picture")
+        with Image.open(io.BytesIO(base64.b64decode(frames[1]["telemetry"]["eventPicture"]))) as picture:
+            self.assertEqual(((640, 480), (64, 126, 201), (30, 37, 52)), (picture.size, *(picture.convert("RGB").getpixel(at) for at in ((320, 120), (0, 0)))))
 
     def test_kradar_sensors_are_matched_by_the_label_files(self) -> None:
         try:

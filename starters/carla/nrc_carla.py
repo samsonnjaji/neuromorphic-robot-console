@@ -18,6 +18,7 @@ import carla
 import numpy
 from PIL import Image
 
+from nrc_edge_gateway.pictures import EventPicture, point_cloud
 from nrc_edge_gateway.ros2_live import MAX_EVENTS, MAX_LIDAR_POINTS, MAX_RADAR_POINTS, TelemetryPublisher
 
 # No dust: CARLA 0.9.16 accepts dust_storm, but its city looked the same as in clear weather. It has no snow.
@@ -40,6 +41,7 @@ class Readings:
         self._lock = threading.Lock()
         self._values: dict = {}
         self._events_at: float | None = None
+        self._event_picture: EventPicture | None = None
         self._radar_started = False
         self.car_size = (0.0, 0.0)  # Half its length and half its width.
 
@@ -50,7 +52,8 @@ class Readings:
     def take(self) -> dict:
         with self._lock:
             values = dict(self._values)
-            self._values.pop("cameraJpeg", None)  # Each picture is sent once.
+            for picture in ("cameraJpeg", "eventPicture", "lidarCloud"):
+                self._values.pop(picture, None)  # Each picture is sent once.
         return values
 
     def camera(self, image) -> None:
@@ -62,19 +65,23 @@ class Readings:
     def events(self, packet) -> None:
         events = numpy.frombuffer(packet.raw_data, dtype=[("x", "u2"), ("y", "u2"), ("t", "i8"), ("pol", "?")])
         some = events[:: max(1, math.ceil(len(events) / MAX_EVENTS))]
+        self._event_picture = self._event_picture or EventPicture(packet.width, packet.height)
+        self._event_picture.add(events["x"], events["y"], events["pol"], events["t"] // 1000)  # CARLA counts nanoseconds.
         # A slow computer simulates longer steps, so the time between two packets is measured.
         seconds = packet.timestamp - self._events_at if self._events_at is not None else 0
         self._events_at = packet.timestamp
         self.set(
             **({"eventRateHz": round(len(events) / seconds)} if seconds > 0 else {}),
+            eventPicture=self._event_picture.png(),
             events=[{"x": round(int(e["x"]) / packet.width, 3), "y": round(int(e["y"]) / packet.height, 3), "polarity": 1 if e["pol"] else -1} for e in some],
         )
 
     def lidar(self, scan) -> None:
         points = numpy.frombuffer(scan.raw_data, dtype=numpy.float32).reshape(-1, 4)
-        points = points[points[:, 2] > ROAD]  # The road itself is not an obstacle.
         own = (abs(points[:, 0] + FRONT) < self.car_size[0] + 0.2) & (abs(points[:, 1]) < self.car_size[1] + 0.2)
         points = points[~own]  # The LiDAR also sees the roof it stands on.
+        cloud = point_cloud(points[:, :3] * (1, -1, 1))
+        points = points[points[:, 2] > ROAD]  # The road itself is not an obstacle.
         # CARLA's y points right, NRC's angles grow to the left.
         angles, distances = numpy.arctan2(-points[:, 1], points[:, 0]), numpy.hypot(points[:, 0], points[:, 1])
         sectors = ((angles + math.pi) / (2 * math.pi) * MAX_LIDAR_POINTS).astype(int).clip(0, MAX_LIDAR_POINTS - 1)
@@ -82,7 +89,7 @@ class Readings:
         for sector, angle, distance in zip(sectors, angles, distances):
             if sector not in nearest or distance < nearest[sector][1]:
                 nearest[sector] = (float(angle), float(distance))
-        self.set(lidar=[{"angleRadians": round(a, 4), "distanceMeters": round(d, 3)} for a, d in nearest.values()])
+        self.set(lidarCloud=cloud, lidar=[{"angleRadians": round(a, 4), "distanceMeters": round(d, 3)} for a, d in nearest.values()])
 
     def radar(self, scan) -> None:
         # CARLA takes speeds from the last position, which the first scan does not have yet.

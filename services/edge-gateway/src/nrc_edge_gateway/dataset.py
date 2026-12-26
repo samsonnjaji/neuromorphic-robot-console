@@ -18,6 +18,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from .pictures import EVENT_WINDOW_US, EventPicture, point_cloud
 from .ros2_live import CAMERA_QUALITY, CAMERA_SIZE, MAX_EVENTS, MAX_RADAR_POINTS
 
 PICTURES = {".png", ".jpg", ".jpeg"}
@@ -45,6 +46,7 @@ class DatasetOptions:
     confidence: float = 0.5
     other_cameras: dict[str, Path] = field(default_factory=dict)
     radar: Path | None = None
+    lidar: Path | None = None
     frames: Path | None = None
 
 
@@ -53,10 +55,11 @@ def convert(options: DatasetOptions) -> dict[str, Any]:
     pictures = _files(options.folder, PICTURES)
     others = {name: _files(folder, PICTURES) for name, folder in options.other_cameras.items()}
     radar = _files(options.radar, {".npy"}) if options.radar else None
+    lidar = _files(options.lidar, {".npy"}) if options.lidar else None
     times = None
     if options.frames:
         pictures, others, radar, times = _kradar_frames(options.frames, pictures, others, radar)
-    for name, files in (*others.items(), *([("radar", radar)] if radar is not None else [])):
+    for name, files in (*others.items(), *((name, files) for name, files in (("radar", radar), ("LiDAR", lidar)) if files is not None)):
         if len(files) != len(pictures):
             raise ValueError(f"{len(files)} files of {name} do not fit {len(pictures)} pictures; every picture needs one")
     if len(pictures) > MAX_PICTURES:
@@ -66,7 +69,7 @@ def convert(options: DatasetOptions) -> dict[str, Any]:
     times = times or _times(options, len(pictures))
     found = _coco_results(options.detections, options.labels, pictures) if options.detections else None
     truth = _truth(options.labels, pictures, times) if options.labels else None
-    events = _DsecEvents(options.events) if options.events else None
+    events = _RecordedEvents(options.events) if options.events else None
     if truth is not None and (unlabelled := sum(path.name not in truth for path in pictures)):
         # Counting their time but not their mistakes would make the model look better than it is.
         raise ValueError(f"{unlabelled} of {len(pictures)} pictures have no labels; leave them out of the folder")
@@ -81,6 +84,8 @@ def convert(options: DatasetOptions) -> dict[str, Any]:
             telemetry["otherCameras"] = [{"name": name, "jpeg": _picture(files[index])} for name, files in others.items()]
         if radar is not None:
             telemetry["radar"] = _radar(radar[index])
+        if lidar is not None:
+            telemetry["lidarCloud"] = _lidar(lidar[index])
         if found is not None:
             boxes = [box for box in found.get(path.name, []) if box[1] >= options.confidence]
             telemetry["detections"] = [{"label": label, "confidence": round(min(max(score, 0), 1), 3)} for label, score, _ in boxes]
@@ -172,6 +177,16 @@ def _radar(path: Path) -> list[dict[str, float]]:
     return [{"angleRadians": round(math.atan2(y, x), 4), "distanceMeters": round(math.hypot(x, y), 2)} for x, y in strongest[:, :2].tolist()]
 
 
+def _lidar(path: Path) -> str:
+    """One row per point with metres ahead, metres to the left and height; more columns are ignored."""
+    import numpy
+
+    points = numpy.load(path, allow_pickle=False)
+    if points.ndim != 2 or points.shape[1] < 3:
+        raise ValueError(f"{path.name} is not a LiDAR point cloud with x, y and z")
+    return point_cloud(points)
+
+
 def _times(options: DatasetOptions, count: int) -> list[int]:
     """Microseconds for each picture."""
     if options.timestamps is None:
@@ -256,17 +271,22 @@ def _truth(path: Path, pictures: list[Path], times: list[int]) -> dict[str, list
     return result
 
 
-class _DsecEvents:
-    """Reads the events around one picture without loading the whole file."""
+class _RecordedEvents:
+    """Reads the events around one picture of DSEC or M3ED without loading the whole file."""
 
     def __init__(self, path: Path) -> None:
         import h5py
         import hdf5plugin  # noqa: F401  (registers the compression DSEC uses)
 
         self._file = h5py.File(path, "r")
-        self._offset = int(self._file["t_offset"][()])
-        self._index = self._file["ms_to_idx"]
-        self._width, self._height = 640, 480
+        if "prophesee/left" in self._file:  # M3ED
+            self._events = self._file["prophesee/left"]
+            self._offset, self._index = 0, self._events["ms_map_idx"]
+            self._width, self._height = map(int, self._events["calib/resolution"][()])
+        else:
+            self._events = self._file["events"]
+            self._offset, self._index = int(self._file["t_offset"][()]), self._file["ms_to_idx"]
+            self._width, self._height = 640, 480
 
     def between(self, start_us: int, end_us: int) -> dict[str, Any]:
         first = (start_us - self._offset) // 1000
@@ -276,11 +296,20 @@ class _DsecEvents:
         begin, end = int(self._index[max(first, 0)]), int(self._index[min(last, len(self._index) - 1)])
         count = end - begin
         step = max(1, math.ceil(count / MAX_EVENTS))
-        events = self._file["events"]
-        x, y, p = (events[key][begin:end:step] for key in "xyp")
-        return {
+        x, y, p = (self._events[key][begin:end:step] for key in "xyp")
+        return self._picture(start_us) | {
             "eventRateHz": round(count * 1_000_000 / max(end_us - start_us, 1)),
             "events": [
                 {"x": round(int(a) / self._width, 3), "y": round(int(b) / self._height, 3), "polarity": 1 if c else -1} for a, b, c in zip(x, y, p)
             ],
         }
+
+    def _picture(self, at_us: int) -> dict[str, str]:
+        """What the event camera saw in the moments before the camera took its picture."""
+        until = at_us - self._offset
+        begin, end = (int(self._index[min(max(ms, 0), len(self._index) - 1)]) for ms in ((until - EVENT_WINDOW_US) // 1000, until // 1000))
+        if begin == end:
+            return {}
+        picture = EventPicture(self._width, self._height)
+        picture.add(*(self._events[key][begin:end] for key in "xypt"))
+        return {"eventPicture": picture.png()}

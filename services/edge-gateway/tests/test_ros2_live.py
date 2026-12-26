@@ -137,7 +137,12 @@ class SnapshotTests(unittest.TestCase):
         self.assertEqual([], self.payload()["detections"])
 
     def test_events_are_thinned_but_counted_in_full(self) -> None:
-        events = [{"x": 320, "y": 120, "p": index % 2 == 0} for index in range(1000)]
+        try:
+            import numpy
+        except ImportError:
+            self.skipTest("numpy is not installed")
+        events = numpy.zeros(1000, dtype=[("x", "u2"), ("y", "u2"), ("p", "i1"), ("t", "i4")])
+        events["x"], events["y"], events["p"], events["t"] = 320, 120, numpy.arange(1000) % 2 == 0, numpy.arange(1000)
         self.snapshot.event_decoder = Msg(decode=lambda _: None, get_cd_events=lambda: events)
         packet = Msg(width=640, height=480, events=b"encoded")
         self.snapshot.update("events", packet)
@@ -147,6 +152,22 @@ class SnapshotTests(unittest.TestCase):
         self.assertEqual(2000, payload["eventRateHz"])
         self.assertLessEqual(len(payload["events"]), 200)
         self.assertEqual({"x": 0.5, "y": 0.25, "polarity": 1}, payload["events"][0])
+        self.assertIn("eventPicture", payload)
+        self.assertNotIn("eventPicture", self.payload(), "a picture is sent once")
+
+    def test_a_3d_lidar_keeps_height_and_follows_its_mounting(self) -> None:
+        try:
+            import numpy
+        except ImportError:
+            self.skipTest("numpy is not installed")
+        self.snapshot = TelemetrySnapshot(scan_yaw_degrees=90, clock=self.clock)
+        fields = [Msg(name=name, offset=offset, datatype=7) for name, offset in (("x", 0), ("y", 4), ("z", 8))]
+        rows = [(3.0, 0.0, -1.5), (float("nan"), 1.0, 1.0), (0.0, 0.0, 0.0), (0.0, 2.0, 0.25)]
+        data = b"".join(struct.pack("<4f", *row, 9.0) for row in rows)
+        self.snapshot.update("lidar-cloud", Msg(fields=fields, data=data, height=2, width=2, point_step=16, row_step=32, is_bigendian=False))
+        cloud = numpy.frombuffer(base64.b64decode(self.payload()["lidarCloud"]), "<i2").reshape(-1, 3)
+        self.assertEqual([[0, 300, -150], [-200, 0, 25]], cloud.tolist())
+        self.assertNotIn("lidarCloud", self.payload(), "a scan is sent once")
 
     def test_each_camera_picture_is_small_and_sent_once(self) -> None:
         def picture(colour: str) -> Msg:

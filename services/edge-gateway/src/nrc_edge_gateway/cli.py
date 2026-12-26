@@ -158,7 +158,7 @@ def build_parser() -> argparse.ArgumentParser:
     dataset_command.add_argument("--name", help="mission name in the app (default: the folder and the condition)")
     dataset_command.add_argument("--pictures-per-second", type=float, default=10.0, help="when there is no --timestamps file (default 10)")
     dataset_command.add_argument("--timestamps", type=Path, help="one time in microseconds for each picture")
-    dataset_command.add_argument("--events", type=Path, help="event camera file in DSEC format (.h5)")
+    dataset_command.add_argument("--events", type=Path, help="event camera file of DSEC or M3ED (.h5)")
     dataset_command.add_argument("--detections", type=Path, help="results of the tested model in COCO format (.json)")
     dataset_command.add_argument("--labels", type=Path, help="the dataset's correct answers: COCO (.json) or DSEC tracks (.npy)")
     dataset_command.add_argument("--model", help="name and version of the tested model")
@@ -166,6 +166,7 @@ def build_parser() -> argparse.ArgumentParser:
     dataset_command.add_argument(
         "--other-camera", action="append", default=[], metavar="NAME=FOLDER", help="pictures of one more camera, for example Left=cam-left; repeat for more"
     )
+    dataset_command.add_argument("--lidar", type=Path, help="folder with one LiDAR point cloud (.npy) for each picture: rows of metres ahead, to the left and up")
     dataset_command.add_argument("--radar", type=Path, help="folder with one radar point cloud (.npy) for each picture, as K-Radar has them")
     dataset_command.add_argument("--frames", type=Path, help="K-Radar's info_label folder; it says which files were recorded together")
     for command in (live_command, nearby_command):
@@ -237,7 +238,7 @@ def _convert_dataset(arguments: argparse.Namespace) -> int:
             folder=arguments.folder, output=arguments.output, condition=arguments.condition, name=name,
             pictures_per_second=arguments.pictures_per_second, timestamps=arguments.timestamps, events=arguments.events,
             detections=arguments.detections, labels=arguments.labels, model=arguments.model, confidence=arguments.confidence,
-            other_cameras={name: Path(folder) for name, folder in cameras.items()}, radar=arguments.radar, frames=arguments.frames,
+            other_cameras={name: Path(folder) for name, folder in cameras.items()}, radar=arguments.radar, lidar=arguments.lidar, frames=arguments.frames,
         )
     )  # fmt: skip
     found = f", {len(header['marks'])} mistakes" if "marks" in header else ""
