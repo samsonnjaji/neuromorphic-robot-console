@@ -14,3 +14,4 @@ Thumbs.db
 # Android signing keys
 *.jks
 *.keystore
+__pycache__/
