@@ -9,9 +9,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -126,10 +128,10 @@ fun MetricGrid(metrics: List<Metric>, columns: Int) {
 /** The few values to read at a glance, each on its own tile. */
 @Composable
 fun MetricTiles(metrics: List<Metric>) {
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         metrics.forEach { metric ->
             Column(
-                Modifier.weight(1f).clip(ControlShape).background(Brush.verticalGradient(listOf(colors.panelTop, colors.panel)))
+                Modifier.weight(1f).fillMaxHeight().clip(ControlShape).background(Brush.verticalGradient(listOf(colors.panelTop, colors.panel)))
                     .border(1.dp, colors.line, ControlShape).padding(horizontal = 14.dp, vertical = 12.dp)
                     .semantics(mergeDescendants = true) { if (metric.value == null) stateDescription = NOT_REPORTED }
             ) {
