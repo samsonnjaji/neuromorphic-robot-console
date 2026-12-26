@@ -68,13 +68,18 @@ K-Radar names the weather of a sequence in its `description.txt`.
 
 ## CARLA
 
-[`starters/carla/nrc_carla.py`](../starters/carla/nrc_carla.py) starts a car with a normal camera, an event camera, LiDAR and radar, and sends them to NRC live. It needs CARLA 0.9.16 and a computer with an NVIDIA graphics card. CARLA's documentation asks for at least 6 GB of graphics memory and recommends 8 GB.
+[`starters/carla/nrc_carla.py`](../starters/carla/nrc_carla.py) starts a car with a normal camera, an event camera, LiDAR and radar, and sends them to NRC live. It needs CARLA 0.9.16 and a computer with an NVIDIA graphics card to drive at normal speed. CARLA's documentation asks for at least 6 GB of graphics memory and recommends 8 GB.
 
 ```bash
 nrc-edge nearby                                # in one window
 python starters/carla/nrc_carla.py --condition FOG   # in another
 ```
 
+It has clear weather, heavy rain, fog and low light. Do not start CARLA with `-quality-level=Low`: it then draws no fog, and a mission labelled as fog would show clear weather. CARLA has no snow, and its dust setting changed nothing that we could see. The program sends no detections, because it has no detection model.
+
 ## What was tested
 
-The conversion is tested with small files in the formats above, including a DSEC event file. It has not been run on a full download of these datasets, and the CARLA program has not been run against CARLA, because that needs a graphics card the project does not have yet.
+- **DSEC:** two real drives through Zurich, one by day (13 seconds) and one at night (18 seconds), with both cameras and the event camera. Two versions of a public detection model ran on them, and the app compared the results. The pictures came from the Hugging Face copy, so they were not the prepared ones that belong to the labels. **Mistakes have not been counted against real DSEC labels.**
+- **CARLA 0.9.16:** the program drove for four minutes at a time and the app replayed the drives. This ran without a graphics card, at under one step per second, so driving speeds and radar speeds were too low. It has not run at normal speed.
+- **K-Radar:** all 34,994 label files of its second version were read to match the sensors. Its pictures and radar files have not been tried, because Google Drive's download limit was reached.
+- **ACDC:** not tried.

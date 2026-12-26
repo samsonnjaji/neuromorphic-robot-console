@@ -20,12 +20,12 @@ from PIL import Image
 
 from nrc_edge_gateway.ros2_live import MAX_EVENTS, MAX_LIDAR_POINTS, MAX_RADAR_POINTS, TelemetryPublisher
 
+# No dust: CARLA 0.9.16 accepts dust_storm, but its city looked the same as in clear weather. It has no snow.
 WEATHER = {
     "CLEAR": dict(sun_altitude_angle=60, cloudiness=10),
     "HEAVY_RAIN": dict(sun_altitude_angle=40, cloudiness=100, precipitation=100, precipitation_deposits=90, wetness=100, wind_intensity=60),
     "FOG": dict(sun_altitude_angle=40, cloudiness=80, fog_density=75, fog_distance=5),
     "LOW_LIGHT": dict(sun_altitude_angle=-15, cloudiness=20),
-    "DUST_SMOKE": dict(sun_altitude_angle=40, dust_storm=90),
 }
 SIZE = (480, 270)
 HEIGHT = 2.0  # of the sensors above the road, in metres

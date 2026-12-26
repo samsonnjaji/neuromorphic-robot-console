@@ -38,4 +38,4 @@ See [Test a model on datasets and in a simulator](../docs/DATASETS.md#carla).
 
 ## What was tested
 
-GitHub runs the Raspberry Pi program without a camera, compiles the ESP32 program and tests the CARLA conversions with every change. None of them has run on the real hardware yet.
+GitHub runs the Raspberry Pi program without a camera, compiles the ESP32 program and tests the CARLA conversions with every change. The first two have not run on the real hardware yet. The CARLA program has driven in CARLA, but [only without a graphics card](../docs/DATASETS.md#what-was-tested).
