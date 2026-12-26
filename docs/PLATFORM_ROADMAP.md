@@ -6,7 +6,7 @@ This roadmap sequences platform work so that every phase produces a usable, test
 
 **Aim:** NRC answers one question better than any other tool: *can this robot still see when conditions get bad, and can you prove it?*
 
-Watching a ROS 2 robot from a phone is no longer special; several apps do it ([comparison](MARKET_POSITIONING.md#phone-apps-for-ros-2)). Ticked items are in 1.3.0. The order is the plan, and user interviews can change it.
+Watching a ROS 2 robot from a phone is no longer special; several apps do it ([comparison](MARKET_POSITIONING.md#phone-apps-for-ros-2)). Ticked items are in 1.4.0. The order is the plan, and user interviews can change it.
 
 ### Step 1 — Trust the basics
 
@@ -27,7 +27,8 @@ Watching a ROS 2 robot from a phone is no longer special; several apps do it ([c
 - [ ] **Proof report.** One page to share: conditions tested, minutes recorded, mistakes counted, model version, and what was not tested. It is evidence, not a safety certificate.
 - [x] **Radar** next to LiDAR in the live view.
 - [x] **Datasets and simulator.** Turn DSEC, ACDC or K-Radar sequences into missions and count mistakes against their labels, or watch a CARLA car live ([how](DATASETS.md)).
-- [ ] Run the comparison on full downloads of these datasets and in CARLA.
+- [x] Run the comparison on real DSEC drives, and drive in CARLA ([what was tested](DATASETS.md#what-was-tested)).
+- [ ] Count mistakes against real DSEC labels, try K-Radar's pictures and radar, and run CARLA at normal speed.
 - [x] A label for snow, radar point clouds, and left, right and rear cameras.
 
 **Done when:** a team finds a mistake in the field, fixes its model, and shows with NRC that the fix works.

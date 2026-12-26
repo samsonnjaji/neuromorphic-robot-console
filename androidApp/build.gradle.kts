@@ -16,7 +16,7 @@ android {
         applicationId = "com.samsonnjaji.nrc"
         minSdk = 26
         targetSdk = 36
-        versionCode = 6
+        versionCode = 7
         versionName = rootProject.version.toString()
     }
 

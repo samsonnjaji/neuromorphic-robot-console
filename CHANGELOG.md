@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.4.0
 
 Update the server and the apps before you use the snow label or more cameras. Version 1.3.0 cannot read them.
 
