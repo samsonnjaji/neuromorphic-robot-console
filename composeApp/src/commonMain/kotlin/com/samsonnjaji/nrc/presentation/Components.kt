@@ -53,7 +53,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 
@@ -164,12 +166,15 @@ private fun MetricCell(metric: Metric, modifier: Modifier) {
     }
 }
 
-/** The value with its unit in small type; with very large text the unit moves to its own line. */
-@OptIn(ExperimentalLayoutApi::class)
+/** The value with its unit in small type; with very large text the unit moves to its own line. One text, so that a tile knows how tall it gets. */
 @Composable
-private fun Figure(metric: Metric) = FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-    Text(metric.value ?: "\u2013", Modifier.alignByBaseline(), maxLines = 1, style = MaterialTheme.typography.headlineSmall.merge(Figures))
-    if (metric.value != null && metric.unit.isNotEmpty()) Quiet(metric.unit, Modifier.alignByBaseline())
+private fun Figure(metric: Metric) {
+    val unit = MaterialTheme.typography.bodySmall.merge(Figures).toSpanStyle().copy(color = colors.quiet)
+    val text = buildAnnotatedString {
+        append(metric.value ?: "\u2013")
+        if (metric.value != null && metric.unit.isNotEmpty()) withStyle(unit) { append(" ${metric.unit}") }
+    }
+    Text(text, style = MaterialTheme.typography.headlineSmall.merge(Figures))
 }
 
 /** A share of a true maximum as an open dial. */
