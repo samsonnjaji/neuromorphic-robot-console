@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.5.0
 
 Update the server before the robots. An older server refuses the new event picture and LiDAR scan.
 
