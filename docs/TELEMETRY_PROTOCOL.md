@@ -31,6 +31,8 @@ A robot sends snapshots to `POST /api/v1/robots/{robotId}/telemetry`. Clients re
 - `cameraJpeg` is a small JPEG picture in base64, up to 480 × 360. Send it only in the snapshot that has a new picture, about twice a second.
 - `otherCameras` are new pictures of up to four more cameras, each with a `name` such as `Left`. The rules of `cameraJpeg` apply to each of them.
 - `eventDetections` are the detections of the event camera, separate from `detections` of the normal camera.
+- `eventPicture` is a PNG in base64, up to 640 × 480, with all events of about 33 ms. A pixel has the colour of its newest event, as Metavision draws it: `#FFFFFF` for brighter, `#407EC8` for darker, `#1E2534` for no event. A larger sensor shows every second, third or later row and column. Send each picture once. `events` stays a small sample for older apps.
+- `lidarCloud` is one scan of a 3D LiDAR in base64. Each point is three signed 16-bit numbers, lowest byte first: centimetres ahead, to the left and up. Send each scan once, with up to 8,000 points. `lidar` keeps the nearest return of each direction.
 - `radar` points have an angle, a distance and, if measured, a speed along the line of sight. A negative speed comes closer.
 - Units are part of the field names. Angles are in radians unless the name says degrees. Positive LiDAR angles are to the left, as in ROS. A positive detection bearing is to the right.
 
@@ -40,7 +42,7 @@ A robot sends snapshots to `POST /api/v1/robots/{robotId}/telemetry`. Clients re
 
 Clients reconnect with growing delays, count missed sequence numbers, and mark a stream as stale when it stops.
 
-A server before version 1.3.0 refuses `cameraJpeg`, `eventDetections` and `radar`, so update the server before the robot. A server up to version 1.3.0 refuses `otherCameras`.
+A server before version 1.3.0 refuses `cameraJpeg`, `eventDetections` and `radar`, so update the server before the robot. A server up to version 1.3.0 refuses `otherCameras`. A server up to version 1.4.0 refuses `eventPicture` and `lidarCloud`.
 
 ## Commands
 

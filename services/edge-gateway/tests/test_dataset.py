@@ -100,7 +100,7 @@ class DatasetTests(unittest.TestCase):
         self.assertEqual(1, frames[1]["telemetry"]["events"][0]["polarity"])
         self.assertNotIn("eventPicture", frames[0]["telemetry"], "no event came before the first picture")
         with Image.open(io.BytesIO(base64.b64decode(frames[1]["telemetry"]["eventPicture"]))) as picture:
-            self.assertEqual(((640, 480), (64, 126, 201), (30, 37, 52)), (picture.size, *(picture.convert("RGB").getpixel(at) for at in ((320, 120), (0, 0)))))
+            self.assertEqual(((640, 480), (64, 126, 200), (30, 37, 52)), (picture.size, *(picture.convert("RGB").getpixel(at) for at in ((320, 120), (0, 0)))))
 
     def test_kradar_sensors_are_matched_by_the_label_files(self) -> None:
         try:
